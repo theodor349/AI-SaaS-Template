@@ -131,6 +131,18 @@ deployment), so a shared project would mix them with the Next.js `cloud-dev` eve
 Filter the Convex logs by an event's `request_id` tag to find the function's wide
 event and its `flowId`.
 
+Two errors come from Convex itself and carry no stack frame, because the function's
+code never threw them. `Your request couldn't be completed. Try again later.` is
+Convex's generic internal error. When it hits a cron, Convex retries that run with
+backoff starting at half a second and reports each failed attempt, so a few seconds of
+platform trouble becomes a burst of 5 to 20 events on every once-a-minute cron.
+`Your request timed out performing too many system operations.` means the function
+spent more than 15 seconds in total waiting on database calls or a free isolate.
+Convex doesn't retry it, and the cron's next run picks up the work. Archive these
+issues until escalating instead of resolving them: a short burst stays archived, and a
+failure that repeats every minute escalates the issue again. A function that hits the
+timeout on every run reads too much and needs smaller batches.
+
 Convex sets Sentry's user ID to the caller's Clerk token identifier, which the
 [logging rules](internals/logging.md#no-personal-data) keep out of logs. Add an
 Advanced Data Scrubbing rule to that Sentry project: **Remove** **Anything** from
