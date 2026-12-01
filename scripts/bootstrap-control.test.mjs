@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 import { describeHeadroomWait, waitDecision } from "./bootstrap-control.mjs";
 import { groupMembers, processStart } from "./bootstrap/processes.mjs";
 import { reclaim, reclaimStaleRun } from "./bootstrap/reclaim.mjs";
-import { isBootstrapScope, ownScope, sweepScope } from "./bootstrap/scope.mjs";
+import { leftoverProcesses, runProcesses, sweepRun } from "./bootstrap/leftovers.mjs";
+import { cgroupProcesses, isBootstrapScope, ownScope, readOwnCgroup } from "./bootstrap/scope.mjs";
 import { createStateRecorder, inspectState, isVerifiedSupervisor, openLog, readCurrentState, readState, writeState } from "./bootstrap/state.mjs";
 import { resetTargets } from "./db-reset.mjs";
 
@@ -117,7 +118,7 @@ test("reclaiming a stale run signals only groups that still contain a recorded m
     removeRoutes: async (hostname, created) => ({ removed: created, kept: [], blocked: [] }),
   });
   assert.deepEqual(signals, [[200, "SIGTERM"]]);
-  assert.deepEqual(result, { stopped: [200], survivors: [], scoped: { stopped: 0, survivors: [] }, routes: { removed: routes, kept: [], blocked: [] } });
+  assert.deepEqual(result, { stopped: [200], survivors: [], leftovers: { stopped: 0, survivors: [] }, routes: { removed: routes, kept: [], blocked: [] } });
   assert.deepEqual(groupMembers([200, 300], table, (pid) => starts[pid] ?? null), [
     { pgid: 200, members: [{ pid: 201, start: "start 201" }, { pid: 202, start: "start 202" }] },
     { pgid: 300, members: [{ pid: 301, start: "restarted" }] },
@@ -187,7 +188,7 @@ test("a supervisor owns its cgroup only when it runs in the bootstrap scope its 
   assert.equal(isBootstrapScope({ unit: scopeUnit, cgroup: "/elsewhere/other.scope" }), false);
 });
 
-test("sweeping a scope stops every process left in it except the supervisor, escalating to SIGKILL", async () => {
+test("sweeping a run stops every leftover process except the supervisor, escalating to SIGKILL", async () => {
   // 245594 ignores SIGTERM, like a process that outlived its service's group.
   const live = new Set([4242, 245594, 245595]);
   const signals = [];
@@ -195,25 +196,44 @@ test("sweeping a scope stops every process left in it except the supervisor, esc
     signals.push([pid, name]);
     if (name === "SIGKILL" || pid !== 245594) live.delete(pid);
   };
-  const result = await sweepScope({ unit: scopeUnit, cgroup: scopeCgroup }, { self: 4242, processes: () => [...live], signal, graceMs: 100 });
+  const run = { scope: { unit: scopeUnit, cgroup: scopeCgroup }, runId: "run" };
+  const result = await sweepRun(run, { self: 4242, processes: () => [...live], signal, graceMs: 100 });
   assert.deepEqual(result, { stopped: 2, survivors: [] });
   assert.deepEqual(signals, [[245594, "SIGTERM"], [245595, "SIGTERM"], [245594, "SIGKILL"]]);
   assert.ok(live.has(4242));
-  // An unrecognised cgroup is never swept.
-  const untouched = await sweepScope({ unit: "t3code-claude-81c887b0.scope", cgroup: "/x/t3code-claude-81c887b0.scope" }, {
-    processes: () => { throw new Error("read"); }, signal: () => { throw new Error("signal"); },
-  });
-  assert.deepEqual(untouched, { stopped: 0, survivors: [] });
 });
 
-test("reclaiming a detached run also sweeps the scope it recorded", async () => {
+test("a run's leftovers never include the processes of a cgroup outside a bootstrap scope", { skip: process.platform !== "linux" }, () => {
+  // The test's own cgroup holds this process, but a foreground run must never sweep it.
+  const cgroup = readOwnCgroup().split("\n").find((line) => line.startsWith("0::")).slice(3);
+  assert.ok(cgroupProcesses(cgroup).includes(process.pid));
+  assert.deepEqual(leftoverProcesses({ scope: { unit: basename(cgroup), cgroup } }), []);
+});
+
+test("a run's processes are those whose starting environment holds its ID", (t) => {
+  const proc = temporary(t, "bootstrap proc ");
+  const environ = { 101: ["PATH=/bin", "BOOTSTRAP_RUN_ID=run-a"], 102: ["BOOTSTRAP_RUN_ID=run-a"], 103: ["BOOTSTRAP_RUN_ID=run-ab"],
+    104: ["NOTE=BOOTSTRAP_RUN_ID=run-a"], 105: ["BOOTSTRAP_RUN_ID=run-b"], 106: [] };
+  for (const [pid, variables] of Object.entries(environ)) {
+    mkdirSync(join(proc, pid));
+    writeFileSync(join(proc, pid, "environ"), variables.map((variable) => `${variable}\0`).join(""));
+  }
+  // An exited process leaves no environ to read, and non-numeric entries are not processes.
+  mkdirSync(join(proc, "107"));
+  mkdirSync(join(proc, "self"));
+  assert.deepEqual(runProcesses("run-a", { procRoot: proc }).sort(), [101, 102]);
+  assert.deepEqual(runProcesses(undefined, { procRoot: proc }), []);
+  assert.deepEqual(runProcesses("run-a", { procRoot: join(proc, "missing") }), []);
+});
+
+test("reclaiming a run also sweeps the processes its ID and scope lead to", async () => {
   const swept = [];
   const scope = { unit: scopeUnit, cgroup: scopeCgroup };
-  const result = await reclaimStaleRun({ services: [], scope }, {
+  const result = await reclaimStaleRun({ services: [], scope, runId: "run" }, {
     table: async () => "1 0 1\n", graceMs: 10, sweep: async (recorded) => { swept.push(recorded); return { stopped: 1, survivors: [] }; },
   });
-  assert.deepEqual(swept, [scope]);
-  assert.deepEqual(result.scoped, { stopped: 1, survivors: [] });
+  assert.deepEqual(swept, [{ scope, runId: "run" }]);
+  assert.deepEqual(result.leftovers, { stopped: 1, survivors: [] });
 });
 
 test("a starting run that waits for headroom says why and until when", () => {

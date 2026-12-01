@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 
 // The scope name detachedLaunch() gives a detached supervisor.
 const bootstrapScope = /^bootstrap-[A-Za-z0-9-]+\.scope$/;
@@ -34,30 +33,4 @@ export function cgroupProcesses(cgroup) {
     if (error.code === "ENOENT") return [];
     throw error;
   }
-}
-
-function signalProcess(pid, signal) {
-  try { process.kill(pid, signal); }
-  catch (error) { if (error.code !== "ESRCH") throw error; }
-}
-
-// Stops every process left in a bootstrap scope's cgroup except this one. A
-// process a service started detached, such as the command the Convex CLI starts
-// after its first push, can leave its process group and lose its parent, so the
-// process table no longer leads to it. The cgroup still holds it.
-export async function sweepScope(scope, {
-  self = process.pid, processes = cgroupProcesses, signal = signalProcess, graceMs = 5000,
-} = {}) {
-  if (!isBootstrapScope(scope)) return { stopped: 0, survivors: [] };
-  const remaining = () => processes(scope.cgroup).filter((pid) => pid !== self);
-  const found = remaining();
-  if (!found.length) return { stopped: 0, survivors: [] };
-  for (const pid of found) signal(pid, "SIGTERM");
-  let deadline = Date.now() + graceMs;
-  while (Date.now() < deadline && remaining().length) await delay(50);
-  for (const pid of remaining()) signal(pid, "SIGKILL");
-  deadline = Date.now() + 1000;
-  while (Date.now() < deadline && remaining().length) await delay(50);
-  const survivors = remaining();
-  return { stopped: found.length - survivors.length, survivors };
 }
