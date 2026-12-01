@@ -14,7 +14,7 @@ Components read flags with [`useFlag(key)`](../../lib/feature-flags.ts). All of 
 
 ## Changing a flag
 
-Edit the `featureFlags` table in the Convex dashboard (one row per flag: `key`, optional `override`, optional `allowlist` of `users` IDs), or run the internal mutations. Add `--prod` or `--deployment <name>` to target a hosted deployment:
+Edit the `featureFlags` table in the Convex dashboard (one row per flag: `key`, optional `override`, optional `allowlist` of `users` IDs), or run the internal mutations. Add `--deployment <name>` to target a hosted deployment. In a worktree, `--prod` still acts on the local backend, as [AGENTS.md](../../AGENTS.md) explains:
 
 ```sh
 pnpm exec convex run featureFlags:setOverride '{"key":"notePinning","enabled":true}'   # on for everyone
