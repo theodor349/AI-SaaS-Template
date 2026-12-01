@@ -49,13 +49,17 @@ export async function deleteClerkUser(client, userId, options = {}) {
   }
 }
 
+// A fresh address for a generated test user, or for a test that signs up through the UI.
+// Clerk recognizes +clerk_test; Polar also requires a domain with valid MX.
+export function testUserEmail(config) {
+  return `${config.id}-${randomUUID().slice(0, 8)}+clerk_test@gmail.com`;
+}
+
 // Pass `email` to sign up again with the address of a deleted test user.
 export async function createClerkTestUser({ config, env }, { purpose = "local-agent-test", email = /** @type {string | undefined} */ (undefined) } = {}) {
   if (!TEST_USER_PURPOSES.includes(purpose)) throw new Error(`Unknown Clerk test-user purpose: ${purpose}`);
   const client = clerkBackend(env);
-  const label = `${config.id}-${randomUUID().slice(0, 8)}`;
-  // Clerk recognizes +clerk_test; Polar also requires a domain with valid MX.
-  email ??= `${label}+clerk_test@gmail.com`;
+  email ??= testUserEmail(config);
   const firstName = `Test ${randomUUID().slice(0, 8).replace(/[0-9]/g, digit => String.fromCharCode(97 + Number(digit)))}`;
   let user;
   try {
@@ -76,7 +80,8 @@ export async function createClerkTestUser({ config, env }, { purpose = "local-ag
     name: `${firstName} Account`,
     // Single-use credential for Clerk's ticket sign-in; never log it.
     async createSignInToken(expiresInSeconds) {
-      const { token } = await withProviderRetry(() => client.signInTokens.createSignInToken({ userId: user.id, expiresInSeconds }));
+      // A second token after a lost answer is harmless, so this is safe to repeat.
+      const { token } = await withProviderRetry(() => client.signInTokens.createSignInToken({ userId: user.id, expiresInSeconds }), { idempotent: true });
       return token;
     },
     async revokeSessions() {

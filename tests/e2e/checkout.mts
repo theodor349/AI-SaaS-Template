@@ -3,9 +3,9 @@ import { waitOutRateLimit } from "../../scripts/rate-limit-retry.mjs";
 import type { ActionOutcome, interceptConvexSync } from "./convex-sync.mjs";
 
 // Clicks the plan button named `button` and waits for Polar's sandbox checkout,
-// waiting out RATE_LIMITED rejections as waitOutRateLimit describes. `sync`
-// must come from interceptConvexSync before the page loaded, so the backend's
-// answer to the real checkout action is visible here.
+// waiting out RATE_LIMITED rejections as waitOutRateLimit describes. `sync` is
+// the test's fixture, which makes the backend's answer to the real checkout
+// action visible here.
 export async function openSandboxCheckout(page: Page, sync: Awaited<ReturnType<typeof interceptConvexSync>>, button: string) {
   await waitOutRateLimit(async () => {
     const answer = new Promise<ActionOutcome>((resolve) => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { PolarRateLimitError } from "@polar-sh/sdk";
 import { ConvexError } from "convex/values";
 import { waitOutRateLimit } from "./rate-limit-retry.mjs";
 
@@ -44,6 +45,15 @@ test("a RATE_LIMITED rejection from the CommonJS ConvexError class is also waite
   assert.equal(await waitOutRateLimit(step, sleep), "recovered");
   assert.equal(calls(), 2);
   assert.equal(waits.length, 1);
+});
+
+test("a 429 from the Polar sandbox itself waits the seconds it names, or one second", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const { step, calls } = steps([new PolarRateLimitError(429, 7), new PolarRateLimitError(429), "customer"]);
+  const { waits, sleep } = recordingSleep();
+  assert.equal(await waitOutRateLimit(step, sleep), "customer");
+  assert.equal(calls(), 3);
+  assert.deepEqual(waits, [8000, 2000]);
 });
 
 test("consecutive RATE_LIMITED rejections are waited out until the step succeeds", async (t) => {

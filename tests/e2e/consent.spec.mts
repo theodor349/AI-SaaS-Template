@@ -1,11 +1,6 @@
-import { expect, test, type BrowserContext, type Page, type Request } from "@playwright/test";
+import type { BrowserContext, Page, Request } from "@playwright/test";
 import { CONSENT_COOKIE, CONSENT_MAX_AGE_SECONDS } from "../../lib/consent/cookie";
-import { E2E_CRASH_COOKIE } from "../../lib/e2e-crash";
-import { resolveLocalTestConfig } from "../../scripts/local-test-config.mjs";
-import { captureEvidence } from "./evidence.mjs";
-
-const local = resolveLocalTestConfig();
-const appUrl = local.config.env.APP_URL;
+import { appUrl, atWidths, captureEvidence, clearCrash, expect, local, requestCrash, test } from "./fixtures.mjs";
 
 // Every test here starts as a first-time visitor.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -22,9 +17,10 @@ function watchSentry(page: Page) {
   return {
     code: () => requests.filter((request) => /\/_next\/static\/.*(@|%40)sentry/.test(request.url())),
     envelopes,
-    crashReports: () => envelopes().filter((request) => {
+    /** The reports of client crashes, or only of the crash that `crashOnClient` gave this name. */
+    crashReports: (crash = "") => envelopes().filter((request) => {
       const body = request.postData() ?? "";
-      return body.includes('"type":"event"') && body.includes("E2E client crash");
+      return body.includes('"type":"event"') && body.includes("E2E client crash") && body.includes(`crash=${crash}`);
     }),
   };
 }
@@ -43,12 +39,13 @@ async function navigate(page: Page, path: string) {
   await page.evaluate((target) => (window as unknown as { next: { router: { push: (href: string) => void } } }).next.router.push(target), path);
 }
 
-// Renders a client error into the page's error boundary.
-async function crashOnClient(page: Page, context: BrowserContext) {
-  await context.addCookies([{ name: E2E_CRASH_COOKIE, value: "client", url: appUrl }]);
-  await navigate(page, "/e2e/crash");
+// Renders a client error into the page's error boundary. The name goes into the
+// page's address, which a report of the crash carries.
+async function crashOnClient(page: Page, context: BrowserContext, name: string) {
+  await requestCrash(context, "client");
+  await navigate(page, `/e2e/crash?crash=${name}`);
   await expect(page.getByRole("heading", { name: "Something broke. Just a little." })).toBeVisible();
-  await context.clearCookies({ name: E2E_CRASH_COOKIE });
+  await clearCrash(context);
 }
 
 async function setAnalytics(page: Page, granted: boolean) {
@@ -67,8 +64,7 @@ async function setAnalytics(page: Page, granted: boolean) {
 test("the banner leaves the cookie page usable at 1280px and 390px", async ({ page }) => {
   await page.goto("/cookies");
   const dialog = page.getByRole("dialog", { name: "Cookie Preferences" });
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+  await atWidths(page, async (width) => {
     await expect(banner(page)).toBeVisible();
     await expect(page.getByRole("cell", { name: "__client_uat" })).toBeVisible();
     await captureEvidence(page, `cookies-banner-${width}`);
@@ -78,7 +74,7 @@ test("the banner leaves the cookie page usable at 1280px and 390px", async ({ pa
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(banner(page)).toBeVisible();
-  }
+  });
 });
 
 test("Reject all never loads Sentry and is remembered", { tag: "@critical" }, async ({ page, context }) => {
@@ -92,11 +88,12 @@ test("Reject all never loads Sentry and is remembered", { tag: "@critical" }, as
   expect(cookie!.expires - Date.now() / 1000).toBeGreaterThan(CONSENT_MAX_AGE_SECONDS - 60);
   expect(cookie!.expires - Date.now() / 1000).toBeLessThanOrEqual(CONSENT_MAX_AGE_SECONDS);
 
-  await crashOnClient(page, context);
+  await crashOnClient(page, context, "rejected");
+  // A granted choice loads Sentry as soon as the page has read it, which a
+  // hydrated page has. The watch holds every request since the test began.
   await page.goto("/");
   await hydrated(page);
   await expect(banner(page)).toHaveCount(0);
-  await page.waitForTimeout(1000);
   expect(sentry.code().map((request) => request.url())).toEqual([]);
   expect(sentry.envelopes()).toEqual([]);
 });
@@ -110,14 +107,14 @@ test("Accept all starts Sentry, which reports client errors, and is remembered",
   await expect(banner(page)).toHaveCount(0);
   await expect.poll(() => sentry.code().length).toBeGreaterThan(0);
 
-  await crashOnClient(page, context);
+  await crashOnClient(page, context, "accepted");
   await expect.poll(() => sentry.crashReports().length).toBe(1);
   expect(sentry.crashReports()[0].postData()).toContain(`"environment":"${local.config.id}"`);
 
   await page.goto("/");
   await hydrated(page);
   await expect(banner(page)).toHaveCount(0);
-  await crashOnClient(page, context);
+  await crashOnClient(page, context, "remembered");
   await expect.poll(() => sentry.crashReports().length).toBe(2);
 });
 
@@ -129,12 +126,14 @@ test("withdrawing analytics stops Sentry in the same page, and granting it again
   await page.evaluate(() => { (window as unknown as { samePage: boolean }).samePage = true; });
 
   await setAnalytics(page, false);
-  await crashOnClient(page, context);
-  await page.waitForTimeout(2000);
-  expect(sentry.crashReports()).toEqual([]);
+  await crashOnClient(page, context, "withdrawn");
 
+  // Sentry sends a report as soon as it catches the error, so a report of the
+  // withdrawn crash would be here before the report of the later one.
   await setAnalytics(page, true);
-  await crashOnClient(page, context);
-  await expect.poll(() => sentry.crashReports().length).toBe(1);
+  await crashOnClient(page, context, "granted-again");
+  await expect.poll(() => sentry.crashReports("granted-again").length).toBe(1);
+  expect(sentry.crashReports("withdrawn")).toEqual([]);
+  expect(sentry.crashReports()).toHaveLength(1);
   expect(await page.evaluate(() => (window as unknown as { samePage?: boolean }).samePage)).toBe(true);
 });

@@ -41,14 +41,21 @@ export async function publishBillingSnapshot(snapshot, client = billingTestAdmin
   await client.mutation(internal.billing.state.finish, { customerId: snapshot.customerId, version: lease.version, failed: false });
 }
 
+/** The synthetic Polar IDs that seedPaidTestUser gives the Clerk user with this ID. */
+export function billingFixtureIds(local, clerkId) {
+  return {
+    customerId: `fixture-${local.config.id}-${clerkId}`,
+    externalId: testExternalCustomerId(local, clerkId),
+    subscriptionId: `fixture-sub-${clerkId}`,
+  };
+}
+
 // `purchasedAt` backdates the order, which starts the withdrawal period.
 export async function seedPaidTestUser(user, model = "lifetime", paid = true, { periodMs = 60 * 60_000, purchasedAt = Date.now() } = {}) {
   const { local, client } = billingTestAdmin();
   await client.mutation(internal.account.users.syncProfile, { profile: { clerkId: user.id, email: user.email,
     firstName: user.name, updatedAt: Date.now() }, eventAt: Date.now() });
-  const customerId = `fixture-${local.config.id}-${user.id}`;
-  const externalId = testExternalCustomerId(local, user.id);
-  const subscriptionId = `fixture-sub-${user.id}`;
+  const { customerId, externalId, subscriptionId } = billingFixtureIds(local, user.id);
   // Without billing every provisioned user already has paid access.
   if (!billingEnabled(local.config.root)) return { customerId, externalId, subscriptionId };
   await client.mutation(internal.billing.state.enqueue, { customerId, externalId });

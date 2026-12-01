@@ -36,7 +36,9 @@ export default defineConfig({
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 30_000 },
-  reporter: "list",
+  // Steps show which phase of a test was slow or failed. A failed test also
+  // prints what it left on screen; see tests/e2e/failure-report.mts.
+  reporter: [["list", { printSteps: true }]],
   outputDir: ".playwright/results",
   use: {
     ...devices["Desktop Chrome"],
