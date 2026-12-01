@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import tseslint from "typescript-eslint";
 import { plugin as shadcn } from "@shadcn/lint";
+import playwright from "eslint-plugin-playwright";
 
 // Wide-event logging: Convex functions use the builders in
 // convex/lib/functions.ts and components use the hooks in lib/convex.ts.
@@ -78,6 +79,45 @@ export default defineConfig([
   {
     files: ["lib/convex.ts"],
     rules: { "no-restricted-imports": "off" },
+  },
+  {
+    // E2E code. The plugin's warnings are errors here, since nothing reads a warning.
+    files: ["tests/e2e/**/*.mts"],
+    plugins: { playwright: playwright.configs["flat/recommended"].plugins.playwright },
+    rules: {
+      ...Object.fromEntries(Object.entries(playwright.configs["flat/recommended"].rules)
+        .map(([rule, level]) => [rule, level === "warn" ? "error" : level])),
+      // A test may be skipped for a reason it states, such as billing being off.
+      "playwright/no-skipped-test": ["error", { allowConditional: true }],
+      // The template runs with billing on or off and at two widths, and tests branch on both.
+      "playwright/no-conditional-in-test": "off",
+      "playwright/no-conditional-expect": "off",
+      // Helpers that assert, by name.
+      "playwright/expect-expect": ["error", { assertFunctionNames: ["expect*", "openSandboxCheckout"] }],
+    },
+  },
+  {
+    // Specs take users, sign-in, Convex and Polar access from tests/e2e/fixtures.mts,
+    // which cleans up after each test and retries the shared providers' rate limits.
+    files: ["tests/e2e/**/*.spec.mts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [
+          ...loggingPaths,
+          { name: "@playwright/test", importNames: ["test", "expect"], message: "Import test and expect from ./fixtures.mjs." },
+          { name: "@clerk/testing/playwright", message: "Use signIn, openAs, signOut, appReady or allowClerkForms from ./fixtures.mjs." },
+          { name: "@polar-sh/sdk/2026-10", message: "Use polarSandbox from ./fixtures.mjs." },
+          { name: "convex/browser", message: "Use convexAs, publicConvex or admin from ./fixtures.mjs." },
+        ],
+        patterns: [
+          ...loggingPatterns,
+          {
+            group: ["**/scripts/clerk-test-user.mjs", "**/scripts/local-test-config.mjs", "**/scripts/billing-test-fixtures.mjs", "**/scripts/billing-test-admin", "**/scripts/rate-limit-retry.mjs", "./convex-sync.mjs", "./sign-in.mjs", "./checkout.mjs", "./evidence.mjs"],
+            message: "Import this from ./fixtures.mjs, which wraps it with cleanup and retries.",
+          },
+        ],
+      }],
+    },
   },
   globalIgnores(["convex/_generated/**", "components/ui/**"]),
 ]);

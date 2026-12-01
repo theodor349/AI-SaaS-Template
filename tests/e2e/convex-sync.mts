@@ -3,8 +3,9 @@ import { ConvexError, jsonToConvex, type JSONValue } from "convex/values";
 import { resolveLocalTestConfig } from "../../scripts/local-test-config.mjs";
 
 // Intercepts the browser's Convex sync WebSocket so a test can answer actions,
-// hold authentication or backend responses, reject a token, and observe query
-// subscriptions while every other message still reaches this worktree's backend.
+// hold authentication or backend responses, reject a token, cut the connection,
+// and observe query subscriptions and results while every other message still
+// reaches this worktree's backend. Specs get it as the `sync` fixture.
 //
 // This is the only E2E code that depends on Convex's private wire protocol
 // (convex/src/browser/sync/protocol.ts). If a Convex upgrade breaks these tests,
@@ -40,6 +41,9 @@ export async function interceptConvexSync(page: Page) {
   const backendHost = new URL(resolveLocalTestConfig().config.env.NEXT_PUBLIC_CONVEX_URL).host;
   const actions = new Map<string, (call: ActionCall<never>) => void | Promise<void>>();
   const subscribed = new Set<string>();
+  const delivered: string[] = [];
+  const open = new Set<{ close: (options?: { code?: number; reason?: string }) => Promise<void> }>();
+  let reachable = true;
   const replacements = new Map<string, JSONValue>();
   const heldAuthentication: Array<() => void> = [];
   const heldResponses: Array<() => void> = [];
@@ -50,7 +54,17 @@ export async function interceptConvexSync(page: Page) {
   let rejectToken = () => {};
 
   await page.routeWebSocket((url) => url.host === backendHost && url.pathname.endsWith("/sync"), (socket) => {
+    if (!reachable) {
+      void socket.close({ code: 1011, reason: "unreachable" });
+      return;
+    }
     const server = socket.connectToServer();
+    open.add(socket);
+    // With a close handler, Playwright no longer forwards the closure to the backend.
+    socket.onClose(() => {
+      open.delete(socket);
+      void server.close();
+    });
     // Query and request IDs are per connection; a reconnect starts a new query set.
     const queryPaths = new Map<number, string>();
     const forwarded = new Map<number, (outcome: ActionOutcome) => void>();
@@ -107,8 +121,15 @@ export async function interceptConvexSync(page: Page) {
 
     server.onMessage((message) => {
       let text = message.toString();
+      const frame = JSON.parse(text) as ServerFrame;
+      const updated = frame.type === "Transition"
+        ? frame.modifications.filter((modification) => modification.type === "QueryUpdated")
+        : [];
+      for (const modification of updated) {
+        const path = queryPaths.get(modification.queryId);
+        if (path) delivered.push(path);
+      }
       if (forwarded.size) {
-        const frame = JSON.parse(text) as ServerFrame;
         const resolve = frame.type === "ActionResponse" ? forwarded.get(frame.requestId) : undefined;
         if (frame.type === "ActionResponse" && resolve) {
           forwarded.delete(frame.requestId);
@@ -118,10 +139,6 @@ export async function interceptConvexSync(page: Page) {
         }
       }
       if (replacements.size || holdResponsesFrom) {
-        const frame = JSON.parse(text) as ServerFrame;
-        const updated = frame.type === "Transition"
-          ? frame.modifications.filter((modification) => modification.type === "QueryUpdated")
-          : [];
         for (const modification of updated) {
           const path = queryPaths.get(modification.queryId);
           if (path && replacements.has(path)) modification.value = replacements.get(path)!;
@@ -143,6 +160,21 @@ export async function interceptConvexSync(page: Page) {
     },
     /** Whether the browser has subscribed to the query at `udfPath`. */
     hasSubscribed: (udfPath: string) => subscribed.has(udfPath),
+    /** Forgets the subscriptions seen so far, so hasSubscribed answers for what a later page load asks for. */
+    forgetSubscriptions: () => subscribed.clear(),
+    /** The paths of every query the browser has subscribed to. */
+    subscriptions: () => [...subscribed],
+    /** The query paths of the results the backend has sent, in order, across reconnects. */
+    deliveredResults: () => [...delivered],
+    /**
+     * Closes the browser's connections to the backend, as a dropped network
+     * does. The client reconnects on its own unless the backend is unreachable.
+     */
+    disconnect: (options?: { code?: number; reason?: string }) => Promise.all([...open].map((socket) => socket.close(options))),
+    /** While false, the backend refuses every new connection. */
+    setReachable: (value: boolean) => {
+      reachable = value;
+    },
     /** Replaces every result the backend sends for the query at `udfPath`. */
     replaceQueryResult: (udfPath: string, value: JSONValue) => {
       replacements.set(udfPath, value);
