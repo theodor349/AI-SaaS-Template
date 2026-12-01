@@ -3,7 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { copyFile, cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -17,9 +17,20 @@ const realPs = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" })
 const script = (name) => fileURLToPath(new URL(name, import.meta.url));
 const processTable = () => execFileSync("ps", ["-eo", "pid=,ppid=,pgid="], { encoding: "utf8" });
 
+// node:test skips after hooks when the run is interrupted, by Ctrl+C or by the
+// runner passing on a SIGTERM, so a signal runs the pending teardowns first.
+const pendingTeardowns = new Set();
+let interrupted;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => {
+    interrupted ??= Promise.allSettled([...pendingTeardowns].map((teardown) => teardown()))
+      .finally(() => process.exit(128 + constants.signals[signal]));
+  });
+}
+
 // Prepares a fresh repository, or a linked worktree of one, where the real
 // bootstrap runs against stand-in pnpm and ps commands.
-async function prepareFixture(t, { linked = false, typecheckError = false, tailscale = false, escapeOnStop = false } = {}) {
+async function prepareFixture(t, { linked = false, typecheckError = false, tailscale = false, escapeOnStop = false, slowNext = false } = {}) {
   const base = await mkdtemp(join(tmpdir(), "bootstrap lifecycle with spaces "));
   let fixture = base;
   if (linked) {
@@ -35,6 +46,7 @@ async function prepareFixture(t, { linked = false, typecheckError = false, tails
   await mkdir(join(fixture, "bin"));
   if (typecheckError) await writeFile(join(fixture, "typecheck-error"), "yes");
   if (escapeOnStop) await writeFile(join(fixture, "escape-on-stop"), "yes");
+  if (slowNext) await writeFile(join(fixture, "slow-next"), "yes");
   for (const name of ["bootstrap.mjs", "bootstrap-output-guard.mjs", "bootstrap-control.mjs", "doctor.mjs"]) await copyFile(script(`./${name}`), join(fixture, name));
   await cp(script("./bootstrap"), join(fixture, "bootstrap"), { recursive: true });
   // Bootstrap reads the billing switch from the checkout it runs in. These runs sell plans.
@@ -95,12 +107,21 @@ async function prepareFixture(t, { linked = false, typecheckError = false, tails
         setTimeout(() => console.log(${JSON.stringify("convex/notes/notes.test.ts:42:55 - error TS2339: Property 'removedList' does not exist.\n\nFound 1 error.")}), 500);
       }
       else if (args[args.indexOf("--start") + 1].includes("next dev")) setTimeout(() => {
-        const listener = spawn(process.execPath, ["-e", 'require("node:http").createServer((req, res) => res.end("app")).listen(Number(process.env.PORT), "127.0.0.1")'], { detached: true, stdio: "ignore" });
+        const listener = spawn(process.execPath, ["bin/next-server.js"], { detached: true, stdio: "ignore" });
         writeFileSync("next.pid", String(listener.pid));
         writeFileSync("convex.pid", String(process.pid));
       }, 500);
     }
   `, { mode: 0o700 });
+  // Like next dev under convex dev --start, it leaves its parent's process group.
+  await writeFile(join(fixture, "bin/next-server.js"), `
+    const { existsSync } = require("node:fs");
+    const listen = () => require("node:http").createServer((req, res) => res.end("app")).listen(Number(process.env.PORT), "127.0.0.1");
+    // A slow start keeps the supervisor from recording its group, which it does once the app answers.
+    setTimeout(listen, existsSync("slow-next") ? 5000 : 0);
+    // Exits once the fixture is gone, so a teardown that misses it cannot leave it holding the app port.
+    setInterval(() => { if (!existsSync(${JSON.stringify(base)})) process.exit(); }, 1000);
+  `);
   // Bootstrap runs project CLIs from node_modules/.bin, so one stand-in serves pnpm, Convex, and Polar.
   await mkdir(join(fixture, "node_modules/.bin"), { recursive: true });
   for (const name of ["convex", "polar"]) await copyFile(join(fixture, "bin/pnpm"), join(fixture, "node_modules/.bin", name));
@@ -145,20 +166,29 @@ async function prepareFixture(t, { linked = false, typecheckError = false, tails
   // Starters add process groups to signal and teardown steps before the fixture is removed.
   const fixtureState = { fixture, root, config, env, groups: [], teardown: [],
     statePath: gitPath("bootstrap-state.json"), logPath: gitPath("bootstrap.log") };
-  t.after(async () => {
+  let tornDown;
+  const teardown = () => tornDown ??= (async () => {
     for (const step of fixtureState.teardown) await step();
     for (const group of new Set(fixtureState.groups)) signalProcessGroup(group, "SIGKILL");
     // A test that fails before collecting its services' groups would leave them
     // running after the supervisor is killed, so stop whatever the state recorded.
+    // That includes the processes carrying the run's ID, such as a Next server
+    // started after the supervisor last recorded its services.
     const recorded = readState(fixtureState.statePath);
     if (recorded) await reclaimStaleRun(recorded, { graceMs: 0 });
     await rm(base, { recursive: true, force: true });
+  })();
+  pendingTeardowns.add(teardown);
+  t.after(async () => {
+    await teardown();
+    pendingTeardowns.delete(teardown);
   });
   return fixtureState;
 }
 
-async function startFixture(t) {
-  const fixtureState = await prepareFixture(t);
+// Starts a foreground bootstrap without waiting for it to become ready.
+async function launchFixture(t, options) {
+  const fixtureState = await prepareFixture(t, options);
   const { fixture, root, env } = fixtureState;
   const child = spawn(process.execPath, [join(root, "bootstrap.mjs"), "--local"], {
     cwd: fixture, detached: true, stdio: ["ignore", "pipe", "pipe"], env,
@@ -172,9 +202,15 @@ async function startFixture(t) {
     for (const group of new Set(fixtureState.groups)) signalProcessGroup(group, "SIGKILL");
     await closed;
   });
+  return fixtureState;
+}
+
+async function startFixture(t) {
+  const fixtureState = await launchFixture(t);
+  const { fixture, child, output } = fixtureState;
   const deadline = Date.now() + 5000;
-  while ((!output.includes("Ready:") || !existsSync(join(fixture, "polar.pid"))) && child.exitCode === null && Date.now() < deadline) await delay(25);
-  assert.ok(output.includes("Ready:"), output);
+  while ((!output().includes("Ready:") || !existsSync(join(fixture, "polar.pid"))) && child.exitCode === null && Date.now() < deadline) await delay(25);
+  assert.ok(output().includes("Ready:"), output());
   fixtureState.groups = descendantProcessGroups([child.pid], processTable());
   return fixtureState;
 }
@@ -338,6 +374,24 @@ test("bootstrap:stop reclaims the services of a supervisor killed without its sh
   assert.ok(reclaimed.reclaimedAt);
 });
 
+test("bootstrap:stop reclaims the Next server of a supervisor killed before Next answered", { timeout: 20000, skip: process.platform !== "linux" }, async (t) => {
+  const fixture = await launchFixture(t, { slowNext: true });
+  const nextFile = join(fixture.root, "next.pid");
+  const deadline = Date.now() + 10000;
+  while (!existsSync(nextFile) && fixture.child.exitCode === null && Date.now() < deadline) await delay(25);
+  assert.ok(existsSync(nextFile), fixture.output());
+  const nextPid = Number(await readFile(nextFile, "utf8"));
+  process.kill(fixture.child.pid, "SIGKILL");
+  await closedWithin(fixture, 2000);
+  // Convex dev started it in its own process group after the supervisor last recorded its services.
+  const recorded = JSON.parse(await readFile(fixture.statePath, "utf8"));
+  assert.ok(!recorded.services.some(({ pgid }) => pgid === nextPid), "The Next group is not recorded yet");
+  const stop = await control(fixture, ["stop", "--timeout", "10"]);
+  assert.equal(stop.code, 0, stop.output);
+  assert.ok(await exitedWithin(nextPid, 2000), "The Next server stopped with the run's other services");
+  await assertPortsAvailable(fixture.config.ports);
+});
+
 async function exitedWithin(pid, ms) {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
@@ -491,7 +545,7 @@ test("a detached run's shutdown stops a process a service left outside its proce
   const stop = await control(fixture, ["stop", "--timeout", "10"]);
   assert.equal(stop.code, 0, stop.output);
   assert.ok(await exitedWithin(escaped, 2000), "The escaped process stopped with the run");
-  assert.match(await readFile(fixture.logPath, "utf8"), /\] Bootstrap: stopped 1 process\(es\) left in bootstrap-/);
+  assert.match(await readFile(fixture.logPath, "utf8"), /\] Bootstrap: stopped 1 process\(es\) that its services left running/);
   assert.equal(JSON.parse(await readFile(fixture.statePath, "utf8")).status, "stopped");
 });
 
@@ -501,7 +555,7 @@ test("reclaiming a killed detached run also stops what is left in its scope", { 
   assert.ok(await exitedWithin(fixture.supervisorPid, 2000));
   const stop = await control(fixture, ["stop", "--timeout", "10"]);
   assert.equal(stop.code, 0, stop.output);
-  assert.match(stop.output, /Stopped \d+ leftover process(es)? in bootstrap-/);
+  assert.match(stop.output, /Stopped \d+ leftover process(es)? that the run's services started/);
   assert.ok(await exitedWithin(escaped, 2000), "The escaped process was reclaimed");
   await assertPortsAvailable(fixture.config.ports);
 });

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -13,7 +13,8 @@ import { detachedLaunch } from "./bootstrap/detach.mjs";
 import { describeWait, waitForHeadroom } from "./bootstrap/headroom.mjs";
 import { createSupervisor, exitReason, superviseConvex, superviseNext, superviseWorktree, watchConvexPush } from "./bootstrap/processes.mjs";
 import { reclaim } from "./bootstrap/reclaim.mjs";
-import { ownScope, readOwnCgroup, sweepScope } from "./bootstrap/scope.mjs";
+import { runIdKey, sweepRun } from "./bootstrap/leftovers.mjs";
+import { ownScope, readOwnCgroup } from "./bootstrap/scope.mjs";
 import { bootstrapPaths, createStateRecorder, inspectState, liveStatuses, missedWebhooks, openLog, readState, reclaimableStatuses } from "./bootstrap/state.mjs";
 import { chooseNetwork, cleanupProxies, readTailscaleStatus, serveWorktree, tailscaleConfig } from "./bootstrap/tailscale.mjs";
 
@@ -144,8 +145,8 @@ function listenForStop(controller) {
   };
 }
 
-function serviceEnvironment(config, credentials, browserEnv) {
-  const env = { ...childEnvironment(config, credentials), ...browserEnv };
+function serviceEnvironment(config, credentials, browserEnv, runId) {
+  const env = { ...childEnvironment(config, credentials), ...browserEnv, [runIdKey]: runId };
   const outputGuard = fileURLToPath(new URL("./bootstrap-output-guard.mjs", import.meta.url));
   env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --import ${JSON.stringify(outputGuard)}`.trim();
   // Services write to a pipe so bootstrap can tee their output into the log.
@@ -342,7 +343,8 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
     return;
   }
   await reclaimPreviousRun(paths.state);
-  // Recorded so a reclaim of this run can sweep the scope too, if it is killed.
+  // Recorded so a reclaim of this run, if it is killed, can stop what its services left.
+  const runId = randomUUID();
   const scope = ownScope(process.env.BOOTSTRAP_SCOPE, readOwnCgroup());
   delete process.env.BOOTSTRAP_SCOPE;
   const remote = network.remote;
@@ -350,7 +352,7 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
   const log = openLog(paths.log);
   const state = createStateRecorder(paths.state, {
     worktreeId: config.id, root, mode: network.mode, polar: options.polar, ports: config.ports,
-    urls: urls({ ...config.env, ...remote?.env }), log: paths.log, ...scope && { scope },
+    urls: urls({ ...config.env, ...remote?.env }), log: paths.log, runId, ...scope && { scope },
   });
   state.update({ status: "starting" });
   // The supervisor's own lines carry a timestamp in the log, so a slow start can be timed.
@@ -402,7 +404,7 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
       });
     }
     const browserEnv = remote?.env ?? {};
-    const env = serviceEnvironment(config, credentials, browserEnv);
+    const env = serviceEnvironment(config, credentials, browserEnv, runId);
     const supervisor = createSupervisor({ root, env, controller, log });
     await runServices({
       root, config, credentials, polar: options.polar, browserEnv, env, supervisor, controller, log, say,
@@ -424,11 +426,9 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
     controller.abort(new Error("Bootstrap stopped."));
     await watchingWorktree;
     if (cleanup && !cleanupProxies(cleanup, reportProxyCleanup)) failure ??= new Error("Tailscale proxy cleanup failed; check tailscale serve status.");
-    if (scope) {
-      const { stopped, survivors } = await sweepScope(scope);
-      if (stopped) say(`Bootstrap: stopped ${stopped} process(es) left in ${scope.unit} after its services stopped.`);
-      if (survivors.length) failure ??= new Error(`Processes ${survivors.join(", ")} in ${scope.unit} survived SIGKILL.`);
-    }
+    const leftovers = await sweepRun({ scope, runId });
+    if (leftovers.stopped) say(`Bootstrap: stopped ${leftovers.stopped} process(es) that its services left running.`);
+    if (leftovers.survivors.length) failure ??= new Error(`Processes ${leftovers.survivors.join(", ")} that its services started survived SIGKILL.`);
     state.update({ status: failure ? "failed" : "stopped", error: failure?.message, proxyCleanupError, headroom: undefined });
     if (failure) say(`Bootstrap: ${failure.message}`, process.stderr);
     await new Promise((resolveLog) => log.end(resolveLog));
