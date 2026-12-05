@@ -101,7 +101,7 @@ test("checkout shows progress after sign-in and for signed-in users, with explic
   });
 });
 
-test("a new visitor creates an account and reaches Polar sandbox checkout for the chosen plan", { tag: "@critical" }, async ({ page, sync, signUpEmail }) => {
+test("a new visitor creates an account and reaches Polar sandbox checkout for the chosen plan", { tag: ["@critical", "@polar"] }, async ({ page, sync, signUpEmail }) => {
   const email = signUpEmail();
   const polar = polarSandbox();
   // Each checkout request waits here until the test sends it on to the backend.

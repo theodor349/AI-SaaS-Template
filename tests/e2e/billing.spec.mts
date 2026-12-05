@@ -86,7 +86,7 @@ test("expiry removes paid pages reactively while billing and account controls re
   await expect(page.getByRole("button", { name: "Open profile menu" })).toBeVisible();
 });
 
-test("sandbox checkout and recovery work when another customer uses the sign-in email", { tag: "@critical" }, async ({ page, createUser, sync, cleanup }) => {
+test("sandbox checkout and recovery work when another customer uses the sign-in email", { tag: ["@critical", "@polar"] }, async ({ page, createUser, sync, cleanup }) => {
   const user = await createUser();
   const polar = polarSandbox();
   const fixtureScope = `fixture-${local.config.id}`;
@@ -119,7 +119,7 @@ test("sandbox checkout and recovery work when another customer uses the sign-in 
 
 // Creates its own code, so the token needs the discounts:read and
 // discounts:write scopes. Projects whose token lacks them skip this test.
-test("a 100% discount code on the lifetime product grants lifetime Pro through sandbox checkout", async ({ page, createUser, sync, cleanup }) => {
+test("a 100% discount code on the lifetime product grants lifetime Pro through sandbox checkout", { tag: "@polar" }, async ({ page, createUser, sync, cleanup }) => {
   const polar = polarSandbox();
   const canCreateCodes = await polar.discounts.list({ limit: 1 }).then(() => true, (error: { statusCode?: number }) => {
     if (error.statusCode === 403) return false;

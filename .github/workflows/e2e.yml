@@ -21,6 +21,15 @@ run-name: ${{ inputs.suite == 'nightly' && 'Nightly E2E' || '' }}
 # systemd user unit on ulm starts the nightly at 00:00 UTC instead, with
 # `gh workflow run E2E --ref main -f suite=nightly`. Manual runs use the full
 # suite unless they pick critical.
+#
+# The tests tagged @polar open real checkouts in the Polar sandbox, which allows
+# the whole organization 100 requests a minute, so overlapping runs made each
+# other fail. They run only in the Sunday full run, a manual full run, a pull
+# request labeled `run-e2e-full`, and a `run-e2e` pull request that changes a
+# polar area of the map or a spec that has them. Every other run leaves them
+# out, the critical runs and a pull request's full suite too, even the ones
+# also tagged @critical. A break in real checkout that no billing change caused,
+# such as an expired Polar token, therefore shows on Sunday.
 on:
   workflow_dispatch:
     inputs:
@@ -225,12 +234,20 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         env:
           SUITE: ${{ needs.preflight.outputs.suite }}
-          # Empty for the full suite.
+          # Both are empty unless the suite is affected. GREP is also empty when
+          # the change needs the full suite, and GREP_INVERT when it needs the
+          # @polar tests.
           GREP: ${{ steps.select.outputs.grep }}
+          GREP_INVERT: ${{ steps.select.outputs.grep_invert }}
         run: |
-          if [ "$SUITE" = critical ]; then pnpm test:e2e:critical
-          elif [ -n "$GREP" ]; then pnpm test:e2e --grep "$GREP"
-          else pnpm test:e2e; fi
+          if [ "$SUITE" = critical ]; then
+            pnpm test:e2e:critical
+          else
+            filters=()
+            if [ -n "$GREP" ]; then filters+=(--grep "$GREP"); fi
+            if [ -n "$GREP_INVERT" ]; then filters+=(--grep-invert "$GREP_INVERT"); fi
+            pnpm test:e2e "${filters[@]}"
+          fi
 
       - name: Stop bootstrap
         if: ${{ always() && steps.bootstrap.outcome == 'success' }}

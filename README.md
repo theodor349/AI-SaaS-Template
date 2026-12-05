@@ -120,8 +120,8 @@ Bootstrap and the E2E and integration test commands wait while the machine is bu
 | `pnpm test:app` | Runs the application unit tests, without the dev-server fixtures that `test:bootstrap` starts. |
 | `pnpm test:integration` | Checks the running worktree's local backend and frontend. Needs a running bootstrap. |
 | `pnpm test:e2e [spec...]` | Runs the browser suite, or the given specs, in Chromium against the running worktree. With `E2E_EVIDENCE=1` it also saves screenshots and videos in `.playwright/results`. |
-| `pnpm test:e2e:critical` | Runs only the browser tests tagged `@critical`. |
-| `pnpm test:e2e:affected` | Runs the `@critical` tests plus the specs that [`tests/e2e/spec-map.json`](tests/e2e/spec-map.json) maps to the files changed since `origin/main`. `--list` shows the selection without running it or needing a running stack. |
+| `pnpm test:e2e:critical` | Runs only the browser tests tagged `@critical`, without those tagged `@polar`, which open real Polar sandbox checkouts. |
+| `pnpm test:e2e:affected` | Runs the `@critical` tests plus the specs that [`tests/e2e/spec-map.json`](tests/e2e/spec-map.json) maps to the files changed since `origin/main`. The `@polar` tests run only when a billing path or a spec that has them changed. `--list` shows the selection without running it or needing a running stack. |
 
 ### Pull request tools
 
@@ -151,6 +151,7 @@ A separate E2E workflow runs the integration tests and the browser tests against
 
 - A pull request runs it only when it carries a label. With `run-e2e`, each push runs the `@critical` tests plus the specs mapped to the files the pull request changes, and the full suite when it changes a shared file. With `run-e2e-full`, each push runs the full suite.
 - A nightly run on `main` covers the `@critical` tests, and the full suite on Sundays. The workflow has no `schedule` trigger, so your own scheduler starts it with `gh workflow run E2E --ref main -f suite=nightly`.
+- The tests tagged `@polar` open real checkouts in the Polar sandbox, whose rate limit all runs share. They run in the Sunday full run, a manual full run, a pull request labeled `run-e2e-full`, and a `run-e2e` pull request that changes billing code. A break in real checkout that no billing change caused, such as an expired Polar token, shows on Sunday.
 
 The E2E workflow runs on GitHub-hosted runners by default. To use a self-hosted runner, set the repository variable `E2E_RUNNER` to a JSON array of the runner's labels, such as `["self-hosted","my-runner"]`. Do this only in a private repository. [The CI runner](docs/deployment.md#the-ci-runner) explains why and has the commands.
 

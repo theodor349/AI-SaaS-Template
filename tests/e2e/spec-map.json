@@ -1,5 +1,5 @@
 {
-  "$comment": "Which E2E specs a change needs on top of the @critical tests. scripts/e2e-affected.mjs reads this file for pull request runs and pnpm test:e2e:affected. A changed spec runs itself. Otherwise the first matching list wins: criticalOnly adds nothing, fullSuite runs every spec, and areas add the specs of every area that matches. A file no list matches runs the full suite.",
+  "$comment": "Which E2E specs a change needs on top of the @critical tests. scripts/e2e-affected.mjs reads this file for pull request runs and pnpm test:e2e:affected. A changed spec runs itself. Otherwise the first matching list wins: criticalOnly adds nothing, fullSuite runs every spec, and areas add the specs of every area that matches. A file no list matches runs the full suite. The tests tagged @polar call the real Polar sandbox, whose rate limit every run shares, so pull request runs and pnpm test:e2e:affected leave them out, from the @critical tests and the full suite too. They run when a changed file other than a criticalOnly one is on a path of an area with polar set to true, even one that fullSuite also lists, and when a changed spec has @polar tests.",
   "criticalOnly": [
     "*.md",
     "docs/**",
@@ -78,8 +78,10 @@
     },
     {
       "area": "Billing, checkout, plans",
+      "polar": true,
       "specs": ["billing.spec.mts", "billing-loading.spec.mts", "landing.spec.mts", "withdrawal.spec.mts"],
       "paths": [
+        "tests/e2e/checkout.mts",
         "app/(protected)/billing/**",
         "app/(protected)/checkout/**",
         "app/(protected)/_components/use-checkout.ts",
