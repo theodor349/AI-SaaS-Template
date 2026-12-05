@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { grepFor, selectSpecs } from "./e2e-affected.mjs";
+import { describeSelection, filtersFor, grepFor, selectSpecs } from "./e2e-affected.mjs";
 
 const specNames = (files) => {
   const selection = selectSpecs(files);
@@ -81,14 +81,84 @@ test("shared files run the full suite, and the other files still map to specs", 
     "proxy.ts",
   ]) {
     const selection = selectSpecs(["docs/deployment.md", file, "tests/e2e/notes.spec.mts"]);
-    assert.deepEqual(selection, { fullSuiteReason: `${file} is a shared file`, specs: [{ spec: "notes.spec.mts", file: "tests/e2e/notes.spec.mts" }] }, file);
+    assert.deepEqual(
+      { fullSuiteReason: selection.fullSuiteReason, specs: selection.specs },
+      { fullSuiteReason: `${file} is a shared file`, specs: [{ spec: "notes.spec.mts", file: "tests/e2e/notes.spec.mts" }] },
+      file,
+    );
   }
 });
 
 test("runtime code that no rule maps runs the full suite", () => {
   for (const file of ["components/ui/button.tsx", "convex/lib/retry.ts", "convex/account/users.ts", "lib/utils.tsx", "app/robots.ts", "public/sw.js"]) {
-    assert.deepEqual(selectSpecs([file]), { fullSuiteReason: `no rule maps ${file}`, specs: [] }, file);
+    assert.deepEqual(selectSpecs([file]), { fullSuiteReason: `no rule maps ${file}`, polarReason: undefined, specs: [] }, file);
   }
+});
+
+// The @polar tests call the real Polar sandbox, whose rate limit every run shares.
+test("a change runs the @polar tests only when it touches a polar area or a spec that has them", () => {
+  const polarReason = (...files) => selectSpecs(files).polarReason;
+  for (const file of ["app/(protected)/billing/page.tsx", "convex/billing/polar.ts", "lib/billing/plans.ts", "components/billing/pricing.tsx"]) {
+    assert.equal(polarReason("README.md", file), `${file} is in the area "Billing, checkout, plans"`, file);
+  }
+  for (const spec of ["account", "billing", "landing"]) {
+    assert.equal(polarReason(`tests/e2e/${spec}.spec.mts`), `tests/e2e/${spec}.spec.mts has @polar tests`);
+  }
+  for (const file of [
+    "tests/e2e/notes.spec.mts",
+    "tests/e2e/withdrawal.spec.mts",
+    "tests/e2e/deleted.spec.mts",
+    "convex/notes/notes.ts",
+    "app/sign-up/page.tsx",
+    "convex/billing/polar.test.ts",
+    "tests/integration/polar-webhooks.test.mjs",
+    "docs/deployment.md",
+  ]) {
+    assert.equal(polarReason(file), undefined, file);
+  }
+});
+
+test("a shared file runs the full suite without the @polar tests, unless it is also in a polar area", () => {
+  for (const file of ["package.json", "pnpm-lock.yaml", ".github/workflows/e2e.yml", "tests/e2e/fixtures.mts", "convex/schema.ts", "components/ui/button.tsx"]) {
+    const selection = selectSpecs([file]);
+    assert.ok(selection.fullSuiteReason, file);
+    assert.equal(selection.polarReason, undefined, file);
+    assert.deepEqual(filtersFor(selection, true), { grep: "", grepInvert: "@polar" }, file);
+  }
+  for (const file of ["convex/billing/entitlement.ts", "tests/e2e/checkout.mts"]) {
+    const selection = selectSpecs([file]);
+    assert.equal(selection.fullSuiteReason, `${file} is a shared file`);
+    assert.equal(selection.polarReason, `${file} is in the area "Billing, checkout, plans"`);
+    assert.deepEqual(filtersFor(selection, true), { grep: "", grepInvert: "" }, file);
+  }
+});
+
+test("the filters leave out @polar tests by default, including the @critical ones", () => {
+  assert.deepEqual(filtersFor(selectSpecs([]), true), { grep: "@critical", grepInvert: "@polar" });
+  assert.deepEqual(filtersFor(selectSpecs(["convex/notes/notes.ts"]), true), { grep: grepFor(["app.spec.mts", "notes.spec.mts"]), grepInvert: "@polar" });
+  const billing = selectSpecs(["convex/billing/polar.ts"]);
+  assert.deepEqual(filtersFor(billing, true), { grep: grepFor(billing.specs.map(({ spec }) => spec)), grepInvert: "" });
+  // A local run leaves the full suite to CI and keeps the same rule for @polar.
+  assert.deepEqual(filtersFor(selectSpecs(["package.json"]), false), { grep: "@critical", grepInvert: "@polar" });
+});
+
+test("the selection says whether the @polar tests run, and why", () => {
+  assert.match(describeSelection(selectSpecs(["convex/notes/notes.ts"]), true), /^This selection leaves out the @polar tests/m);
+  assert.match(describeSelection(selectSpecs(["package.json"]), true), /^Running the full suite: .+\nThis selection leaves out the @polar tests/);
+  assert.match(
+    describeSelection(selectSpecs(["convex/billing/polar.ts"]), true),
+    /^This selection includes the @polar tests, which call the real Polar sandbox: convex\/billing\/polar\.ts is in the area "Billing, checkout, plans"/m,
+  );
+});
+
+// A sandbox test without the tag would join every pull request and nightly run.
+test("every test that calls the Polar sandbox is tagged @polar", () => {
+  const directory = new URL("../tests/e2e/", import.meta.url);
+  const untagged = readdirSync(directory).filter((name) => name.endsWith(".spec.mts")).flatMap((name) =>
+    readFileSync(new URL(name, directory), "utf8").split(/^(?=test\()/m)
+      .filter((source) => /polarSandbox\(|openSandboxCheckout\(|billing\.polar\.recover/.test(source) && !source.split("\n", 1)[0].includes("@polar"))
+      .map((source) => `${name}: ${source.split("\n", 1)[0]}`));
+  assert.deepEqual(untagged, []);
 });
 
 test("the grep selects @critical tests and whole spec files, not specs with a longer name", () => {

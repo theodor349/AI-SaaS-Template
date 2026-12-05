@@ -345,7 +345,13 @@ suite, and so does runtime code that no rule in the map covers. Docs and agent
 files add nothing beyond the critical tests. The `Select E2E tests` step in the
 job log lists the selection and what caused it. `run-e2e-full` runs the full
 suite on every run instead. A push cancels the run still in progress and tests
-the new commit. A failed nightly run shows as a failed check
+the new commit. The tests tagged `@polar` open real checkouts in the Polar
+sandbox, which allows the whole organization 100 requests a minute, so only the
+Sunday full run, a manual full run, a `run-e2e-full` pull request, and a
+`run-e2e` pull request that changes a path the map marks `polar` or a spec that
+has them run those tests. A break in real checkout that no billing change
+caused, such as an expired Polar token, therefore shows on Sunday rather than
+on the next pull request. A failed nightly run shows as a failed check
 on that `main` commit and in `gh run list --workflow e2e.yml --status failure`.
 Nightly runs are named `Nightly E2E`, so
 `gh run list --workflow E2E --json displayTitle,conclusion,createdAt` tells them

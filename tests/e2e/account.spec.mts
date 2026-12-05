@@ -101,7 +101,7 @@ test("provider deletion supersedes an open user request and completes cleanup", 
   await expect(page.getByRole("button", { name: "Undo deletion" })).toHaveCount(0);
 });
 
-test("a deleted account's email can open checkout again on a new account", { tag: "@critical" }, async ({ page, createUser, sync }) => {
+test("a deleted account's email can open checkout again on a new account", { tag: ["@critical", "@polar"] }, async ({ page, createUser, sync }) => {
   test.skip(!appConfig.billing, "billing is off in app.config.ts");
   const first = await createUser();
   const polar = polarSandbox();

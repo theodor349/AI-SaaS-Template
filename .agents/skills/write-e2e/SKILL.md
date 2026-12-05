@@ -48,12 +48,14 @@ Add a helper to `fixtures.mts` when a second spec needs the same thing. A helper
 - Find elements by role or label. Give a repeated card or row a helper in the spec, as `note()` does.
 - Let fixtures clean up. Their teardown gets its own time after a test times out, which a `finally` in the test body does not.
 - Each real Polar call spends a limit shared by all worktrees and CI. Seed billing state with `createUser({ plan })` and `billing.publish`, and reach the sandbox only when the test is about the real checkout. A spec that does goes in `polarSpecs` in [`playwright.config.mts`](../../../playwright.config.mts), which runs those one at a time.
+- Tag a test `@polar` when it calls `polarSandbox()` or `openSandboxCheckout`, or sends a real `billing/polar:checkout` or `recover` on to the backend. A test with both tags takes `{ tag: ["@critical", "@polar"] }`. Pull request runs, the nightly critical run and `pnpm test:e2e:affected` leave `@polar` tests out unless the change touches an area marked `polar` in [`tests/e2e/spec-map.json`](../../../tests/e2e/spec-map.json) or a spec that has them. The Sunday full run and the `run-e2e-full` label run them. A unit test fails when a test calls the sandbox without the tag. Don't tag a test that only uses seeded billing state.
 - Name the phases of a long test with `test.step`. The run prints each step with its duration, so a slow or failed phase shows by name.
 - Tag a test `@critical` only when its failure would cost money, leak data, lock users out, or break a legal duty.
 
 ## Run it
 
-- `pnpm test:e2e <spec>` runs one spec against this worktree's stack. `pnpm test:e2e:affected` runs what your change needs.
+- `pnpm test:e2e <spec>` runs one spec against this worktree's stack, with its `@polar` tests. `pnpm test:e2e:affected` runs what your change needs.
+- Only one run should use the Polar sandbox at a time. Before a run that includes `@polar` tests, check `gh run list --workflow e2e.yml` and wait for a run in progress to finish.
 - Before a new or rewritten test merges, run it five times with `pnpm test:e2e <spec> -g "<title>" --repeat-each 5`. Every repeat creates its users again on the shared Clerk instance, so repeat single tests and never the suite.
 - A failed test prints the path it was on, the browser's errors and the page's accessibility tree, with emails and credentials removed. Traces and screenshots stay off because they hold session tokens. Read that output before rerunning.
 - Give a new spec an area in [`tests/e2e/spec-map.json`](../../../tests/e2e/spec-map.json), or every change to its code runs the full suite in CI.

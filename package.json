@@ -16,7 +16,7 @@
     "test:app": "vitest run",
     "test:integration": "node scripts/heavy-command.mjs node --test tests/integration/*.test.mjs",
     "test:e2e": "node scripts/heavy-command.mjs playwright test",
-    "test:e2e:critical": "node scripts/heavy-command.mjs playwright test --grep @critical",
+    "test:e2e:critical": "node scripts/heavy-command.mjs playwright test --grep @critical --grep-invert @polar",
     "test:e2e:affected": "node scripts/e2e-affected.mjs",
     "inspect": "node scripts/inspect.mjs",
     "capture": "node scripts/capture.mjs",
