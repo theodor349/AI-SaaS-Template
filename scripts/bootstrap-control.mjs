@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { gitRoot } from "./bootstrap/config.mjs";
 import { occupiedPorts } from "./bootstrap/network.mjs";
 import { processStart } from "./bootstrap/processes.mjs";
+import { describeIdleStop, idleDeadline, lastRequestAt } from "./bootstrap/idle.mjs";
 import { reclaim } from "./bootstrap/reclaim.mjs";
 import { bootstrapPaths, describeForwarding, inspectState, isVerifiedSupervisor, liveStatuses, logTail, readCurrentState, readState, reclaimableStatuses } from "./bootstrap/state.mjs";
 
@@ -14,6 +15,9 @@ pnpm bootstrap:stop [--timeout <seconds>]   Stop this worktree's bootstrap and i
 Status comes from the state file bootstrap writes in this worktree's Git directory.
 A recorded PID whose process is gone or has a different start time is reported as stale.
 Stopping a stale or failed run reclaims the services and Tailscale routes it recorded.
+A supervisor that ignores SIGINT and SIGTERM until the timeout gets SIGKILL, and its
+services are then stopped the same way. A detached run stops by itself after 2 hours
+without a request to the app; status says when.
 A starting run first waits for machine headroom, for up to 15 minutes; status and
 wait say so while it does.`;
 
@@ -65,6 +69,12 @@ function describe(state, paths) {
   const headroom = describeHeadroomWait(state);
   if (headroom) lines.push(headroom);
   if (state.error) lines.push(`Error: ${state.error}`);
+  if (state.idleStop) lines.push(`${describeIdleStop(state.idleStop)} Start it again with pnpm bootstrap --detach, then pnpm bootstrap:wait.`);
+  if (state.reclaimedFrom === "stale") lines.push(`Supervisor ${state.pid} exited without its shutdown; the services and routes it left were stopped at ${state.reclaimedAt}.`);
+  if (state.detached && ["starting", "ready"].includes(state.status) && state.startedAt) {
+    const lastRequest = lastRequestAt(paths.activity);
+    lines.push(`Idle stop: at ${idleDeadline({ startedAt: state.startedAt, lastRequestAt: lastRequest })} unless the app gets a request first${lastRequest ? ` (last request at ${lastRequest})` : ""}.`);
+  }
   if (state.proxyCleanupError) lines.push(state.proxyCleanupError, "Run pnpm bootstrap:stop to remove the routes it left behind.");
   lines.push(...describeForwarding(state.polarForwarding));
   if (state.status === "stale") lines.push("Run pnpm bootstrap:stop to reclaim the services and routes it recorded.");
@@ -127,9 +137,23 @@ async function waitForPorts(ports, deadline) {
   return occupied;
 }
 
+// A killed supervisor's watchdog reclaims its run. Waits for that while the
+// watchdog lives, then reclaims whatever it left, so two reclaims never race.
+async function reclaimAfterWatchdog(paths, deadline) {
+  let current = readCurrentState(paths.state);
+  while (current.status === "stale" && isVerifiedSupervisor(current.watchdog) && Date.now() < deadline) {
+    await delay(100);
+    current = readCurrentState(paths.state);
+  }
+  if (!reclaimableStatuses.includes(current.status)) return true;
+  return reclaim(paths.state, readState(paths.state));
+}
+
 // Signals only the recorded supervisor, after rechecking its PID and start time.
 // Its own shutdown stops Convex, Next, Polar, and Tailscale routes it created. A
 // run that ended without a verified shutdown is reclaimed from its state file.
+// A supervisor whose event loop is stuck never runs its signal handlers, so one
+// that outlasts SIGINT and SIGTERM gets SIGKILL and its run is reclaimed.
 async function stop(paths, options, root) {
   const timeoutMs = (options.timeout ?? 30) * 1000;
   const recorded = readState(paths.state);
@@ -137,7 +161,7 @@ async function stop(paths, options, root) {
   if (recorded && recorded.root !== root) throw new Error(`State file ${paths.state} belongs to ${recorded.root}; refusing to act on it.`);
   if (!liveStatuses.includes(state.status)) {
     if (reclaimableStatuses.includes(state.status)) {
-      if (!(await reclaim(paths.state, recorded))) process.exitCode = 1;
+      if (!(await reclaimAfterWatchdog(paths, Date.now() + timeoutMs))) process.exitCode = 1;
     } else console.log(state.status === "absent" ? "Bootstrap is not running in this worktree." : `Bootstrap is not running (${state.status}).`);
     const occupied = state.ports ? await occupiedPorts(state.ports) : [];
     if (occupied.length) {
@@ -160,9 +184,17 @@ async function stop(paths, options, root) {
     }
   }
   if (!exited) {
-    console.error(`Bootstrap supervisor ${state.pid} did not exit after SIGINT and SIGTERM. Inspect ${state.log}; nothing else was signalled.`);
-    process.exitCode = 1;
-    return;
+    if (isVerifiedSupervisor(state)) process.kill(state.pid, "SIGKILL");
+    console.error(`Bootstrap supervisor ${state.pid} did not exit after SIGINT and SIGTERM; sent SIGKILL. Its log is ${state.log}.`);
+    if (!(await waitForExit(state, Date.now() + 5000))) {
+      console.error(`Bootstrap supervisor ${state.pid} survived SIGKILL; nothing else was signalled.`);
+      process.exitCode = 1;
+      return;
+    }
+    if (!(await reclaimAfterWatchdog(paths, Date.now() + timeoutMs))) {
+      process.exitCode = 1;
+      return;
+    }
   }
   const occupied = await waitForPorts(state.ports, Date.now() + timeoutMs);
   const final = inspectState(readState(paths.state));

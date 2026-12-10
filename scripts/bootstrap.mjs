@@ -11,11 +11,13 @@ import { assertPortsAvailable, waitForServer } from "./bootstrap/network.mjs";
 import { preflight } from "./doctor.mjs";
 import { detachedLaunch } from "./bootstrap/detach.mjs";
 import { describeWait, waitForHeadroom } from "./bootstrap/headroom.mjs";
-import { createSupervisor, exitReason, superviseConvex, superviseNext, superviseWorktree, watchConvexPush } from "./bootstrap/processes.mjs";
+import { createSupervisor, exitReason, processStart, superviseConvex, superviseNext, superviseWorktree, watchConvexPush } from "./bootstrap/processes.mjs";
 import { reclaim } from "./bootstrap/reclaim.mjs";
 import { runIdKey, sweepRun } from "./bootstrap/leftovers.mjs";
 import { ownScope, readOwnCgroup } from "./bootstrap/scope.mjs";
-import { bootstrapPaths, createStateRecorder, inspectState, liveStatuses, missedWebhooks, openLog, readState, reclaimableStatuses } from "./bootstrap/state.mjs";
+import { bootstrapPaths, createStateRecorder, inspectState, liveStatuses, missedWebhooks, openLog, readState, reclaimableStatuses, timestamped } from "./bootstrap/state.mjs";
+import { activityKey, idleStopHours, idleStopMs, lastRequestAt } from "./bootstrap/idle.mjs";
+import { startWatchdog } from "./bootstrap/watchdog.mjs";
 import { chooseNetwork, cleanupProxies, readTailscaleStatus, serveWorktree, tailscaleConfig } from "./bootstrap/tailscale.mjs";
 
 export {
@@ -40,8 +42,12 @@ and loopback URLs otherwise or when CI is set.
              the run has started. On Linux with a systemd user manager it runs
              in its own scope, so ending an agent turn does not stop it. Output
              goes only to the log. Stop it with pnpm bootstrap:stop; it also
-             stops when the worktree is removed.
+             stops when the worktree is removed, and after 2 hours without a
+             request to the app.
 --print      Print the effective configuration without changing anything.
+
+If the supervisor dies without its shutdown, its watchdog process stops the
+services and removes the Tailscale routes it recorded.
 
 Before it starts services, a run waits while the machine's one minute load is
 above twice its CPU count or under 3 GB of memory is available, and fails after
@@ -51,10 +57,6 @@ CI=true or SKIP_HEADROOM_CHECK=1 skips the wait.
 BOOTSTRAP_PORT_BLOCK=<0-7499> in this worktree's .env.bootstrap.local (or the
 environment) moves the worktree to another port block when its ports collide.
 Use pnpm bootstrap:status, bootstrap:wait, and bootstrap:stop to control a run.`;
-
-export function timestamped(message, now = new Date()) {
-  return message.split("\n").map((line) => `[${now.toISOString()}] ${line}\n`).join("");
-}
 
 export function parseArguments(argv) {
   const known = ["--help", "--local", "--tailscale", "--no-polar", "--print", "--detach"];
@@ -107,8 +109,8 @@ async function startDetached({ root, id, argv, network, paths, claimTimeoutMs = 
   const args = [...argv.filter((arg) => !["--detach", "--local", "--tailscale"].includes(arg)), `--${network.mode}`];
   const launch = detachedLaunch({ id, command: process.execPath, args: [fileURLToPath(import.meta.url), ...args] });
   // The supervisor checks that it runs in the scope named here before it treats
-  // that scope's cgroup as its own.
-  const env = launch.unit ? { ...process.env, BOOTSTRAP_SCOPE: launch.unit } : process.env;
+  // that scope's cgroup as its own. Only a detached run stops when idle.
+  const env = { ...process.env, BOOTSTRAP_DETACHED: "1", ...launch.unit && { BOOTSTRAP_SCOPE: launch.unit } };
   const child = spawn(launch.command, launch.args, { cwd: root, detached: true, stdio: "ignore", env });
   let exit;
   child.once("error", (error) => { exit = `could not start: ${error.message}`; });
@@ -134,21 +136,25 @@ async function startDetached({ root, id, argv, network, paths, claimTimeoutMs = 
 }
 
 // Child services must not inherit the terminal's signals or failed output streams.
-function listenForStop(controller) {
+// The run's watchdog sends SIGUSR2 once the app has been idle too long.
+function listenForStop(controller, onIdle) {
   const stop = () => controller.abort(new Error("Bootstrap stopped."));
   const outputUnavailable = () => controller.abort(new Error("Bootstrap terminal output is unavailable."));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
+  process.on("SIGUSR2", onIdle);
   for (const stream of [process.stdout, process.stderr]) stream.on("error", outputUnavailable);
   return () => {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.removeListener(signal, stop);
+    process.removeListener("SIGUSR2", onIdle);
     for (const stream of [process.stdout, process.stderr]) stream.removeListener("error", outputUnavailable);
   };
 }
 
-function serviceEnvironment(config, credentials, browserEnv, runId) {
-  const env = { ...childEnvironment(config, credentials), ...browserEnv, [runIdKey]: runId };
-  const outputGuard = fileURLToPath(new URL("./bootstrap-output-guard.mjs", import.meta.url));
-  env.NODE_OPTIONS = `${env.NODE_OPTIONS ?? ""} --import ${JSON.stringify(outputGuard)}`.trim();
+function serviceEnvironment(config, credentials, browserEnv, runId, activityFile) {
+  const env = { ...childEnvironment(config, credentials), ...browserEnv, [runIdKey]: runId, [activityKey]: activityFile };
+  const preloads = ["./bootstrap-output-guard.mjs", "./bootstrap/request-activity.mjs"]
+    .map((path) => `--import ${JSON.stringify(fileURLToPath(new URL(path, import.meta.url)))}`);
+  env.NODE_OPTIONS = [env.NODE_OPTIONS, ...preloads].filter(Boolean).join(" ");
   // Services write to a pipe so bootstrap can tee their output into the log.
   if (process.stdout.isTTY && env.FORCE_COLOR === undefined && env.NO_COLOR === undefined) env.FORCE_COLOR = "1";
   return env;
@@ -346,13 +352,16 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
   // Recorded so a reclaim of this run, if it is killed, can stop what its services left.
   const runId = randomUUID();
   const scope = ownScope(process.env.BOOTSTRAP_SCOPE, readOwnCgroup());
+  const detached = process.env.BOOTSTRAP_DETACHED === "1";
   delete process.env.BOOTSTRAP_SCOPE;
+  delete process.env.BOOTSTRAP_DETACHED;
+  const startedAt = new Date().toISOString();
   const remote = network.remote;
   const urls = (env) => ({ app: env.APP_URL, convex: env.NEXT_PUBLIC_CONVEX_URL, site: env.NEXT_PUBLIC_CONVEX_SITE_URL });
   const log = openLog(paths.log);
   const state = createStateRecorder(paths.state, {
     worktreeId: config.id, root, mode: network.mode, polar: options.polar, ports: config.ports,
-    urls: urls({ ...config.env, ...remote?.env }), log: paths.log, runId, ...scope && { scope },
+    urls: urls({ ...config.env, ...remote?.env }), log: paths.log, runId, startedAt, ...scope && { scope }, ...detached && { detached },
   });
   state.update({ status: "starting" });
   // The supervisor's own lines carry a timestamp in the log, so a slow start can be timed.
@@ -363,8 +372,22 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
   if (network.note) say(network.note);
 
   const controller = new AbortController();
-  const removeStopListeners = listenForStop(controller);
+  let idleStop;
+  const removeStopListeners = listenForStop(controller, () => {
+    if (controller.signal.aborted) return;
+    const lastRequest = lastRequestAt(paths.activity);
+    idleStop = { at: new Date().toISOString(), ...lastRequest && { lastRequestAt: lastRequest } };
+    say(`Bootstrap: stopping after ${idleStopHours} hours without a request to the app${lastRequest ? ` (last request at ${lastRequest})` : ""}.`);
+    controller.abort(new Error("Bootstrap stopped."));
+  });
   controller.signal.addEventListener("abort", () => state.update({ status: "stopping" }), { once: true });
+  const watchdog = startWatchdog({
+    stateFile: paths.state, logFile: paths.log, activityFile: paths.activity, pid: process.pid, processStart: state.current.processStart,
+    startedAt, idleMs: detached ? idleStopMs : null, graceMs: 60_000, checkMs: 60_000,
+  }, {
+    onExit: (exit) => say(`Bootstrap: its watchdog exited (${exitReason(exit)}), so this run no longer stops when idle or when its supervisor is killed.`, process.stderr),
+  });
+  state.update({ watchdog: { pid: watchdog.pid, processStart: processStart(watchdog.pid) } });
   // .git is a file in a linked worktree and a directory in the main checkout; the
   // state file's directory is the worktree's Git admin directory.
   const watchingWorktree = superviseWorktree([join(root, ".git"), dirname(paths.state)], controller);
@@ -404,7 +427,7 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
       });
     }
     const browserEnv = remote?.env ?? {};
-    const env = serviceEnvironment(config, credentials, browserEnv, runId);
+    const env = serviceEnvironment(config, credentials, browserEnv, runId, paths.activity);
     const supervisor = createSupervisor({ root, env, controller, log });
     await runServices({
       root, config, credentials, polar: options.polar, browserEnv, env, supervisor, controller, log, say,
@@ -426,10 +449,12 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
     controller.abort(new Error("Bootstrap stopped."));
     await watchingWorktree;
     if (cleanup && !cleanupProxies(cleanup, reportProxyCleanup)) failure ??= new Error("Tailscale proxy cleanup failed; check tailscale serve status.");
+    // Before the sweep, which would otherwise count the watchdog as a leftover in this run's scope.
+    await watchdog.stop();
     const leftovers = await sweepRun({ scope, runId });
     if (leftovers.stopped) say(`Bootstrap: stopped ${leftovers.stopped} process(es) that its services left running.`);
     if (leftovers.survivors.length) failure ??= new Error(`Processes ${leftovers.survivors.join(", ")} that its services started survived SIGKILL.`);
-    state.update({ status: failure ? "failed" : "stopped", error: failure?.message, proxyCleanupError, headroom: undefined });
+    state.update({ status: failure ? "failed" : "stopped", error: failure?.message, proxyCleanupError, headroom: undefined, idleStop });
     if (failure) say(`Bootstrap: ${failure.message}`, process.stderr);
     await new Promise((resolveLog) => log.end(resolveLog));
     removeStopListeners();

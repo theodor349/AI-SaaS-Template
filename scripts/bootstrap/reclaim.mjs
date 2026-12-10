@@ -41,10 +41,10 @@ export async function reclaimStaleRun(state, {
 }
 
 // Reclaims a stale or failed run, reports the result, and marks the state stopped
-// once nothing it owned remains, keeping a failed run's error. Returns false when
-// something needs attention, which leaves the status as it was so a later command
-// retries.
-export async function reclaim(stateFile, recorded, { log = console.log, warn = console.error, ...options } = {}) {
+// once nothing it owned remains, keeping a failed run's error and adding record.
+// Returns false when something needs attention, which leaves the status as it was
+// so a later command retries.
+export async function reclaim(stateFile, recorded, { log = console.log, warn = console.error, record = {}, ...options } = {}) {
   log(recorded.status === "failed"
     ? "Bootstrap is not running (failed); removing any services and routes it left behind."
     : `Bootstrap supervisor ${recorded.pid} exited without cleaning up; reclaiming the services and routes it recorded.`);
@@ -63,6 +63,12 @@ export async function reclaim(stateFile, recorded, { log = console.log, warn = c
     return false;
   }
   const ok = !survivors.length && !leftovers.survivors.length && !routes.error && !routes.blocked.length;
-  if (ok) writeState(stateFile, { ...current, status: "stopped", proxyCleanupError: undefined, reclaimedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  if (ok) {
+    const now = new Date().toISOString();
+    writeState(stateFile, {
+      ...current, ...record, status: "stopped", proxyCleanupError: undefined,
+      reclaimedAt: now, reclaimedFrom: recorded.status === "failed" ? "failed" : "stale", updatedAt: now,
+    });
+  }
   return ok;
 }

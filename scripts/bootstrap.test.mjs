@@ -14,13 +14,13 @@ import * as bootstrap from "./bootstrap.mjs";
 import { billingEnabled } from "./bootstrap/config.mjs";
 import { detachedLaunch } from "./bootstrap/detach.mjs";
 import { createSupervisor, exitReason } from "./bootstrap/processes.mjs";
+import { timestamped } from "./bootstrap/state.mjs";
 import {
   assertPortsAvailable,
   childEnvironment,
   developmentCredentials,
   descendantProcessGroups,
   environmentFile,
-  timestamped,
   worktreeConfig,
   worktreeCredentials,
 } from "./bootstrap.mjs";

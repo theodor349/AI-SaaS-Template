@@ -10,7 +10,7 @@ export const reclaimableStatuses = ["stale", "failed"];
 
 export function bootstrapPaths(root) {
   const gitPath = (name) => execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-path", name], { cwd: root, encoding: "utf8" }).trim();
-  return { state: gitPath("bootstrap-state.json"), log: gitPath("bootstrap.log") };
+  return { state: gitPath("bootstrap-state.json"), log: gitPath("bootstrap.log"), activity: gitPath("bootstrap-activity") };
 }
 
 export function writeState(file, state) {
@@ -97,6 +97,11 @@ export function describeForwarding(forwarding) {
     lines.push(`Polar forwarding: restarted ${times}, last after ${last.reason}. ${missedWebhooks(last)}`);
   }
   return lines;
+}
+
+// Prefixes each line the supervisor or its watchdog writes to the log with the time.
+export function timestamped(message, now = new Date()) {
+  return message.split("\n").map((line) => `[${now.toISOString()}] ${line}\n`).join("");
 }
 
 // Starts a fresh log for each run and keeps the previous run's as <file>.1, so a
