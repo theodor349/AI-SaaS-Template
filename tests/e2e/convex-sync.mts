@@ -41,9 +41,11 @@ export async function interceptConvexSync(page: Page) {
   const backendHost = new URL(resolveLocalTestConfig().config.env.NEXT_PUBLIC_CONVEX_URL).host;
   const actions = new Map<string, (call: ActionCall<never>) => void | Promise<void>>();
   const subscribed = new Set<string>();
-  const delivered: string[] = [];
+  const delivered: Array<{ path: string; at: number }> = [];
   const open = new Set<{ close: (options?: { code?: number; reason?: string }) => Promise<void> }>();
   let reachable = true;
+  let refused = 0;
+  let expiringToken = false;
   const replacements = new Map<string, JSONValue>();
   const heldAuthentication: Array<() => void> = [];
   const heldResponses: Array<() => void> = [];
@@ -55,6 +57,7 @@ export async function interceptConvexSync(page: Page) {
 
   await page.routeWebSocket((url) => url.host === backendHost && url.pathname.endsWith("/sync"), (socket) => {
     if (!reachable) {
+      refused++;
       void socket.close({ code: 1011, reason: "unreachable" });
       return;
     }
@@ -68,9 +71,19 @@ export async function interceptConvexSync(page: Page) {
     // Query and request IDs are per connection; a reconnect starts a new query set.
     const queryPaths = new Map<number, string>();
     const forwarded = new Map<number, (outcome: ActionOutcome) => void>();
+    // After answering an expired token, nothing else from this connection reaches the
+    // backend, since the client drops it to fetch a fresh token.
+    let rejectedToken = false;
 
     socket.onMessage((message) => {
       const frame = JSON.parse(message.toString()) as ClientFrame;
+      if (rejectedToken) return;
+      if (frame.type === "Authenticate" && frame.tokenType === "User" && expiringToken) {
+        expiringToken = false;
+        rejectedToken = true;
+        socket.send(JSON.stringify({ type: "AuthError", error: "Token expired", baseVersion: frame.baseVersion, authUpdateAttempted: true }));
+        return;
+      }
       const forward = () => server.send(message);
       if (frame.type === "ModifyQuerySet") {
         for (const modification of frame.modifications) {
@@ -127,7 +140,7 @@ export async function interceptConvexSync(page: Page) {
         : [];
       for (const modification of updated) {
         const path = queryPaths.get(modification.queryId);
-        if (path) delivered.push(path);
+        if (path) delivered.push({ path, at: Date.now() });
       }
       if (forwarded.size) {
         const resolve = frame.type === "ActionResponse" ? forwarded.get(frame.requestId) : undefined;
@@ -165,7 +178,9 @@ export async function interceptConvexSync(page: Page) {
     /** The paths of every query the browser has subscribed to. */
     subscriptions: () => [...subscribed],
     /** The query paths of the results the backend has sent, in order, across reconnects. */
-    deliveredResults: () => [...delivered],
+    deliveredResults: () => delivered.map((result) => result.path),
+    /** When the first query result after `time`, in epoch milliseconds, reached the browser. */
+    firstResultAfter: (time: number) => delivered.find((result) => result.at > time)?.at,
     /**
      * Closes the browser's connections to the backend, as a dropped network
      * does. The client reconnects on its own unless the backend is unreachable.
@@ -174,6 +189,12 @@ export async function interceptConvexSync(page: Page) {
     /** While false, the backend refuses every new connection. */
     setReachable: (value: boolean) => {
       reachable = value;
+    },
+    /** How many connections the backend has refused while unreachable. */
+    refusedConnections: () => refused,
+    /** Answers the next token the browser sends as expired, as the backend does after a long sleep. */
+    expireNextToken: () => {
+      expiringToken = true;
     },
     /** Replaces every result the backend sends for the query at `udfPath`. */
     replaceQueryResult: (udfPath: string, value: JSONValue) => {

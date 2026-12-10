@@ -18,6 +18,7 @@
     "test:e2e": "node scripts/heavy-command.mjs playwright test",
     "test:e2e:critical": "node scripts/heavy-command.mjs playwright test --grep @critical --grep-invert @polar",
     "test:e2e:affected": "node scripts/e2e-affected.mjs",
+    "bench:reconnect": "node scripts/heavy-command.mjs playwright test -c playwright.bench.config.mts",
     "inspect": "node scripts/inspect.mjs",
     "capture": "node scripts/capture.mjs",
     "review-link": "node scripts/review-link.mjs",
