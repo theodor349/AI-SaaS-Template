@@ -10,6 +10,8 @@
     "convex/test.setup.ts",
     "tests/component/**",
     "tests/integration/**",
+    "tests/e2e/bench/**",
+    "playwright.bench.config.mts",
     "tests/e2e/spec-map.json",
     "scripts/e2e-affected.mjs",
     "scripts/agent-cli.mjs",
