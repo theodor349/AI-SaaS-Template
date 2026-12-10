@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { ConvexReactClient } from "convex/react";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { useAuth } from "@clerk/nextjs";
@@ -8,6 +8,7 @@ import { ConvexReconnectTelemetry } from "@/components/ConvexReconnectTelemetry"
 import { UserProvisioning } from "@/components/UserProvisioning";
 import { retryWhileOffline } from "@/lib/clerk-token";
 import { convexLogger } from "@/lib/convex-reconnect";
+import { reconnectOnResume } from "@/lib/convex-resume-reconnect";
 import { maintenanceMode } from "@/lib/maintenance";
 
 const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { logger: convexLogger });
@@ -28,6 +29,7 @@ function useAuthRetryingOffline() {
 
 export function ConvexClientProvider({ children }: { children: ReactNode }) {
   const { isLoaded, sessionId, orgId, orgRole } = useAuth();
+  useEffect(() => reconnectOnResume(convex), []);
   // Remount readiness and query consumers together so an identity change cannot
   // render the previous scope while the SDK acquires and validates its next token.
   // Clerk's first load after hydration is not a change: Convex auth is still loading

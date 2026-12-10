@@ -157,7 +157,7 @@
     {
       "area": "Connection status",
       "specs": ["connection-status.spec.mts"],
-      "paths": ["components/layout/connection-status.*", "components/ConvexReconnectTelemetry.tsx", "lib/convex-reconnect.*"]
+      "paths": ["components/layout/connection-status.*", "components/ConvexReconnectTelemetry.tsx", "lib/convex-reconnect.*", "lib/convex-resume-reconnect.*"]
     },
     {
       "area": "Dialogs and history",
