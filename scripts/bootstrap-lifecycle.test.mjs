@@ -249,6 +249,15 @@ function control(fixture, args, script = "bootstrap-control.mjs") {
   });
 }
 
+// Kills the run's watchdog and then its supervisor, as when the whole run dies
+// at once, so its leftovers wait for bootstrap:stop.
+async function killRun(fixture, supervisorPid) {
+  const { watchdog } = JSON.parse(await readFile(fixture.statePath, "utf8"));
+  process.kill(watchdog.pid, "SIGKILL");
+  assert.ok(await exitedWithin(watchdog.pid, 2000), "The watchdog exited");
+  process.kill(supervisorPid, "SIGKILL");
+}
+
 async function closedWithin(fixture, ms) {
   const timeout = new AbortController();
   try {
@@ -354,12 +363,27 @@ test("bootstrap:stop signals only the verified supervisor and waits for its serv
   assert.match(again.output, /not running \(stopped\)/);
 });
 
-test("bootstrap:stop reclaims the services of a supervisor killed without its shutdown", { timeout: 20000 }, async (t) => {
+test("a supervisor killed without its shutdown has its services stopped by its watchdog", { timeout: 20000 }, async (t) => {
   const fixture = await startFixture(t);
   const polarPid = Number(await readFile(join(fixture.root, "polar.pid"), "utf8"));
   const recorded = JSON.parse(await readFile(fixture.statePath, "utf8"));
   assert.ok(recorded.services.some(({ pgid }) => pgid === polarPid), "Polar's group is recorded while ready");
   process.kill(fixture.child.pid, "SIGKILL");
+  await closedWithin(fixture, 2000);
+  assert.ok(await exitedWithin(polarPid, 10000), "Polar stopped without a bootstrap:stop");
+  assert.ok(await exitedWithin(recorded.watchdog.pid, 5000), "The watchdog exited once the run was reclaimed");
+  await assertPortsAvailable(fixture.config.ports);
+  const reclaimed = JSON.parse(await readFile(fixture.statePath, "utf8"));
+  assert.equal(reclaimed.status, "stopped");
+  assert.equal(reclaimed.reclaimedFrom, "stale");
+  assert.match(await readFile(fixture.logPath, "utf8"), /\] Bootstrap supervisor \d+ exited without cleaning up[\s\S]*Stopped \d+ leftover service process group/);
+  assert.match((await control(fixture, ["status"])).output, /exited without its shutdown/);
+});
+
+test("bootstrap:stop reclaims the services of a supervisor killed without its shutdown", { timeout: 20000 }, async (t) => {
+  const fixture = await startFixture(t);
+  const polarPid = Number(await readFile(join(fixture.root, "polar.pid"), "utf8"));
+  await killRun(fixture, fixture.child.pid);
   await closedWithin(fixture, 2000);
   assert.doesNotThrow(() => process.kill(polarPid, 0));
   const status = await control(fixture, ["status"]);
@@ -374,6 +398,43 @@ test("bootstrap:stop reclaims the services of a supervisor killed without its sh
   assert.ok(reclaimed.reclaimedAt);
 });
 
+test("bootstrap:stop kills a supervisor that ignores its signals, and the run's services stop", { timeout: 30000 }, async (t) => {
+  const fixture = await startFixture(t);
+  const polarPid = Number(await readFile(join(fixture.root, "polar.pid"), "utf8"));
+  // A stopped process, like one whose event loop is stuck, never runs its signal handlers.
+  process.kill(fixture.child.pid, "SIGSTOP");
+  const stop = await control(fixture, ["stop", "--timeout", "1"]);
+  assert.equal(stop.code, 0, stop.output);
+  assert.match(stop.output, /did not exit after SIGINT and SIGTERM; sent SIGKILL[\s\S]*Bootstrap stopped/);
+  assert.equal((await closedWithin(fixture, 2000)), null);
+  assert.throws(() => process.kill(polarPid, 0), { code: "ESRCH" });
+  await assertPortsAvailable(fixture.config.ports);
+  assert.equal(JSON.parse(await readFile(fixture.statePath, "utf8")).status, "stopped");
+});
+
+test("a detached run stops as an idle stop when its watchdog asks, and says so", { timeout: 20000 }, async (t) => {
+  const fixture = await startDetachedFixture(t);
+  const wait = await control(fixture, ["wait", "--timeout", "10"]);
+  assert.equal(wait.code, 0, wait.output);
+  const ready = JSON.parse(await readFile(fixture.statePath, "utf8"));
+  fixture.groups.push(...ready.services.map(({ pgid }) => pgid));
+  // The app's own Node server records requests, starting with bootstrap's readiness check.
+  const activity = execFileSync("git", ["-C", fixture.root, "rev-parse", "--path-format=absolute", "--git-path", "bootstrap-activity"], { encoding: "utf8" }).trim();
+  assert.ok(existsSync(activity), "The readiness request was recorded");
+  assert.match((await control(fixture, ["status"])).output, /Idle stop: at \S+ unless the app gets a request first/);
+  const polarPid = Number(await readFile(join(fixture.root, "polar.pid"), "utf8"));
+  process.kill(fixture.supervisorPid, "SIGUSR2");
+  assert.ok(await exitedWithin(fixture.supervisorPid, 10000), "The supervisor shut down");
+  assert.throws(() => process.kill(polarPid, 0), { code: "ESRCH" });
+  await assertPortsAvailable(fixture.config.ports);
+  const stopped = JSON.parse(await readFile(fixture.statePath, "utf8"));
+  assert.equal(stopped.status, "stopped");
+  assert.ok(stopped.idleStop.lastRequestAt);
+  assert.match(await readFile(fixture.logPath, "utf8"), /\] Bootstrap: stopping after 2 hours without a request to the app/);
+  const status = await control(fixture, ["status"]);
+  assert.match(status.output, /Bootstrap: stopped[\s\S]*Stopped at \S+ after 2 hours without a request to the app[\s\S]*pnpm bootstrap --detach/);
+});
+
 test("bootstrap:stop reclaims the Next server of a supervisor killed before Next answered", { timeout: 20000, skip: process.platform !== "linux" }, async (t) => {
   const fixture = await launchFixture(t, { slowNext: true });
   const nextFile = join(fixture.root, "next.pid");
@@ -381,7 +442,7 @@ test("bootstrap:stop reclaims the Next server of a supervisor killed before Next
   while (!existsSync(nextFile) && fixture.child.exitCode === null && Date.now() < deadline) await delay(25);
   assert.ok(existsSync(nextFile), fixture.output());
   const nextPid = Number(await readFile(nextFile, "utf8"));
-  process.kill(fixture.child.pid, "SIGKILL");
+  await killRun(fixture, fixture.child.pid);
   await closedWithin(fixture, 2000);
   // Convex dev started it in its own process group after the supervisor last recorded its services.
   const recorded = JSON.parse(await readFile(fixture.statePath, "utf8"));
@@ -551,7 +612,7 @@ test("a detached run's shutdown stops a process a service left outside its proce
 
 test("reclaiming a killed detached run also stops what is left in its scope", { timeout: 20000, skip: !scopesAvailable }, async (t) => {
   const { fixture, escaped } = await startEscapingFixture(t);
-  process.kill(fixture.supervisorPid, "SIGKILL");
+  await killRun(fixture, fixture.supervisorPid);
   assert.ok(await exitedWithin(fixture.supervisorPid, 2000));
   const stop = await control(fixture, ["stop", "--timeout", "10"]);
   assert.equal(stop.code, 0, stop.output);

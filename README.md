@@ -88,7 +88,7 @@ To move an existing app with its data and users onto the template, follow the [m
 
 Use `pnpm bootstrap --no-polar` when billing is outside the task. It needs no Polar token.
 
-An agent starts the stack with `pnpm bootstrap --detach` and waits with `pnpm bootstrap:wait`, because agent tools stop a background task after a time limit. A detached stack runs until `pnpm bootstrap:stop` or until the worktree is removed. On Linux with a systemd user manager it runs in its own scope, so it also survives the end of the agent's turn.
+An agent starts the stack with `pnpm bootstrap --detach` and waits with `pnpm bootstrap:wait`, because agent tools stop a background task after a time limit. A detached stack runs until `pnpm bootstrap:stop`, until the worktree is removed, or until the app has had no request for 2 hours. On Linux with a systemd user manager it runs in its own scope, so it also survives the end of the agent's turn.
 
 Bootstrap and the E2E and integration test commands wait while the machine is busy: they start once the one minute load is at most twice the CPU count and 3 GB of memory is available, and fail after 15 minutes. CI skips the wait, and `SKIP_HEADROOM_CHECK=1` skips it on purpose.
 
