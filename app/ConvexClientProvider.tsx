@@ -8,10 +8,13 @@ import { ConvexReconnectTelemetry } from "@/components/ConvexReconnectTelemetry"
 import { UserProvisioning } from "@/components/UserProvisioning";
 import { retryWhileOffline } from "@/lib/clerk-token";
 import { convexLogger } from "@/lib/convex-reconnect";
-import { reconnectOnResume } from "@/lib/convex-resume-reconnect";
+import { convexServerDisconnect, reconnectOnResume } from "@/lib/convex-resume-reconnect";
 import { maintenanceMode } from "@/lib/maintenance";
 
-const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, { logger: convexLogger });
+const convex = new ConvexReactClient(process.env.NEXT_PUBLIC_CONVEX_URL!, {
+  logger: convexLogger,
+  onServerDisconnectError: convexServerDisconnect,
+});
 
 // Convex reads any getToken error as a sign-out, which replaces the page, so a token
 // request that fails while offline waits for the network instead. Convex keeps the
