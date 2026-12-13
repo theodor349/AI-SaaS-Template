@@ -18,7 +18,8 @@ vi.mock("@clerk/nextjs", () => ({
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/app",
-  useRouter: () => ({ replace: () => {}, push: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: () => {}, push: () => {}, prefetch: () => {} }),
 }));
 
 afterEach(() => {
