@@ -7,6 +7,7 @@ test("an unknown URL returns 404 in the site shell with a way home", async ({ pa
   await expect(page).toHaveTitle(`Page not found — ${appConfig.appName}`);
   await expect(page.getByText("404 · Page not found")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  await expect(page.getByRole("link", { name: appConfig.supportEmail })).toHaveAttribute("href", `mailto:${appConfig.supportEmail}`);
   await captureEvidence(page, "not-found");
   await page.getByRole("link", { name: "Back to home" }).click();
   await expect(page).toHaveURL("/");
