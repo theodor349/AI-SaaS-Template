@@ -70,6 +70,8 @@ To move an existing app with its data and users onto the template, follow the [m
 
 1. Set the product name, company, support email, and the search and link preview details in [`app.config.ts`](app.config.ts), and replace the brand icon in [`app/icon.svg`](app/icon.svg). The favicons, link previews, and installed app icons are drawn from these two files.
 
+   Chrome's install sheet shows cards drawn from the same files until you add PNG screenshots of your app to `public/install-screenshots/`. Portrait images show on phones and landscape images on desktops, in file name order. Capture invented data, never real users'. [`lib/pwa/screenshots.ts`](lib/pwa/screenshots.ts) lists the size limits, and the build fails on an image Chrome would drop.
+
    `app.config.ts` ships an example company: `Example Company ApS`, CVR `00000000`, an example address, and `support@example.com`. The legal pages publish these details, so replace all four with your own. A build with `ALLOW_SEARCH_INDEXING=true`, which marks the public production deployment, fails while any of the four still has its example value. Other builds accept them.
 
 2. Create a Clerk application and use its development instance. Add a JWT template named `convex` from Clerk's Convex preset, following the [Convex Clerk setup](https://docs.convex.dev/auth/clerk). Under **User & authentication**, sign users in with an email verification code and Google, and turn off passwords.

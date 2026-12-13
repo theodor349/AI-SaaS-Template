@@ -35,7 +35,11 @@
     "eslint.config.mjs",
     "skills-lock.json",
     "vercel.json",
-    "vitest.config.mts"
+    "vitest.config.mts",
+    "app/manifest.ts",
+    "app/pwa/**",
+    "lib/pwa/assets.ts",
+    "lib/pwa/screenshots.ts"
   ],
   "fullSuite": [
     "package.json",
