@@ -3,7 +3,7 @@ import { ConvexError, jsonToConvex, type JSONValue } from "convex/values";
 import { resolveLocalTestConfig } from "../../scripts/local-test-config.mjs";
 
 // Intercepts the browser's Convex sync WebSocket so a test can answer actions,
-// hold authentication or backend responses, reject a token, cut the connection,
+// hold backend responses, reject a token, cut the connection,
 // and observe query subscriptions and results while every other message still
 // reaches this worktree's backend. Specs get it as the `sync` fixture.
 //
@@ -47,9 +47,7 @@ export async function interceptConvexSync(page: Page) {
   let refused = 0;
   let expiringToken = false;
   const replacements = new Map<string, JSONValue>();
-  const heldAuthentication: Array<() => void> = [];
   const heldResponses: Array<() => void> = [];
-  let holdingAuthentication = false;
   let holdingResponses = false;
   let holdResponsesFrom: string | undefined;
   let authentications = 0;
@@ -99,10 +97,6 @@ export async function interceptConvexSync(page: Page) {
         authentications++;
         // The backend's answer when a token expired while the app was suspended or offline.
         rejectToken = () => socket.send(JSON.stringify({ type: "AuthError", error: "Token expired", baseVersion: frame.baseVersion, authUpdateAttempted: true }));
-      }
-      if (frame.type === "Authenticate" && frame.tokenType !== "None" && holdingAuthentication) {
-        heldAuthentication.push(forward);
-        return;
       }
       const handler = frame.type === "Action" ? actions.get(frame.udfPath) : undefined;
       if (frame.type !== "Action" || !handler) {
@@ -200,18 +194,10 @@ export async function interceptConvexSync(page: Page) {
     replaceQueryResult: (udfPath: string, value: JSONValue) => {
       replacements.set(udfPath, value);
     },
-    /** Holds token authentication, so the client stays unauthenticated until released. */
-    holdAuthentication: () => {
-      holdingAuthentication = true;
-    },
     /** Rejects the last accepted token, so the client fetches a fresh one and reconnects. */
     rejectToken: () => rejectToken(),
     /** How many tokens the browser has sent, across reconnects. */
     authentications: () => authentications,
-    releaseAuthentication: () => {
-      holdingAuthentication = false;
-      heldAuthentication.splice(0).forEach((send) => send());
-    },
     /**
      * Holds backend messages until released. With `udfPath`, holding starts at the
      * first result for that query; later messages wait too, preserving their order.

@@ -5,7 +5,7 @@ import { PaidBoundary } from "@/components/billing/paid-boundary";
 import { billingEnabled } from "@/convex/billing/plans";
 import { InstallOffer } from "./_components/install-offer";
 
-// A free app waits only for a ready account, so its loading screen never mentions payment.
+// A free app waits only for a ready account and makes no paid check.
 const AccessBoundary = billingEnabled ? PaidBoundary : AccountBoundary;
 
 // The access boundary shows the loading screen for both sign-in and the account, so the

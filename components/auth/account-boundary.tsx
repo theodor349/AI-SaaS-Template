@@ -8,15 +8,9 @@ import { AuthPending } from "@/components/auth/auth-boundary";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-export type PendingStep = { label: string; detail: string };
-
-export const connectingStep: PendingStep = {
-  label: "Connecting your account…",
-  detail: "Confirming your sign-in with the server.",
-};
-
-const accountSteps: PendingStep[] = [
-  connectingStep,
+// Shared by AccountBoundary and PaidBoundary, so an app start never reads like a billing check.
+const steps = [
+  { label: "Connecting your account…", detail: "Confirming your sign-in with the server." },
   { label: "Loading your account…", detail: "Making sure your account is ready to use." },
 ];
 
@@ -40,13 +34,13 @@ export function useAccountStatus() {
 // and its spinner keeps turning between them.
 export function AccountBoundary({ children }: { children: ReactNode }) {
   const { ready, step } = useAccountStatus();
-  if (!ready) return <AccountPending steps={accountSteps} step={step} />;
+  if (!ready) return <AccountPending step={step} />;
   return children;
 }
 
 // Fixed to the viewport center, with every step's text stacked in one grid cell,
 // so a step change swaps only the visible text and nothing shifts.
-export function AccountPending({ steps, step }: { steps: PendingStep[]; step: number }) {
+export function AccountPending({ step }: { step: number }) {
   return (
     <AuthPending
       fallback={
