@@ -137,6 +137,15 @@ test("a signed-out visit to a signed-in page redirects to sign-in with the secur
   expect((await visit(proxy, "/terms")).status).toBe(200);
 });
 
+// The matcher runs the proxy on these extensions, so public files with them must pass through.
+test("signed-out requests for public JSON, TXT and XML files pass through", async () => {
+  for (const path of ["/public.json", "/notes.txt", "/feed.xml"]) {
+    const response = await visit(proxy, path);
+    expect(response.status, path).toBe(200);
+    expect(response.headers.get("location"), path).toBeNull();
+  }
+});
+
 test("maintenance mode skips the sign-in redirect so signed-in pages show the notice", async () => {
   vi.stubEnv("NEXT_PUBLIC_MAINTENANCE_MODE", "1");
   vi.resetModules();

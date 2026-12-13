@@ -17,7 +17,6 @@ test("a changed spec runs that spec", () => {
 
 test("mapped files run every spec of their areas, once", () => {
   assert.deepEqual(specNames(["app/(protected)/billing/page.tsx"]), [
-    "billing-loading.spec.mts",
     "billing.spec.mts",
     "landing.spec.mts",
     "withdrawal.spec.mts",
@@ -29,7 +28,6 @@ test("mapped files run every spec of their areas, once", () => {
   // In two areas: the legal pages and consent.
   assert.deepEqual(specNames(["app/(legal)/_components/cookie-preferences-button.tsx"]), [
     "consent.spec.mts",
-    "legal.spec.mts",
     "security-headers.spec.mts",
     "server-errors.spec.mts",
   ]);
@@ -58,7 +56,7 @@ test("an empty diff runs @critical only", () => {
 
 // The legal pages render these, unlike Markdown at the root or in docs/.
 test("rendered Markdown runs its pages' specs", () => {
-  assert.deepEqual(specNames(["content/legal/terms.md"]), ["consent.spec.mts", "legal.spec.mts"]);
+  assert.deepEqual(specNames(["content/legal/terms.md"]), ["consent.spec.mts"]);
 });
 
 // A local run leaves the full suite to CI and runs the specs the other files map to.
@@ -164,9 +162,9 @@ test("every test that calls the Polar sandbox is tagged @polar", () => {
 test("the grep selects @critical tests and whole spec files, not specs with a longer name", () => {
   const grep = new RegExp(grepFor(["billing.spec.mts", "export.spec.mts"]));
   // Playwright's string: the project, file, titles, and tags joined by spaces.
-  assert.match(" polar billing.spec.mts yearly-to-monthly requires confirmation", grep);
+  assert.match(" parallel billing.spec.mts expiry removes paid pages reactively", grep);
   assert.match(" parallel notes.spec.mts a Pro user creates notes @critical", grep);
-  assert.doesNotMatch(" polar billing-loading.spec.mts billing remains visible", grep);
+  assert.doesNotMatch(" parallel billing-loading.spec.mts billing remains visible", grep);
   assert.doesNotMatch(" parallel data-export.spec.mts users download their data", grep);
   assert.equal(grepFor([]), "@critical");
 });

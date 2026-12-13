@@ -33,8 +33,8 @@ export async function occupiedPorts(ports) {
   return occupied;
 }
 
-export async function waitForServer(url, signal) {
-  const deadline = Date.now() + 180000;
+export async function waitForServer(url, signal, timeoutMs = 180000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     signal.throwIfAborted();
     try {

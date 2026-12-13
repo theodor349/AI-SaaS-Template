@@ -16,6 +16,13 @@ function maintenanceMode() {
   return value;
 }
 
+// Next's agent upgrade check looks up npm advisories once next dev is ready. When a
+// coding agent started the server and the installed Next has an advisory, it stops
+// next dev, and bootstrap then stops the whole stack. Bootstrap stacks turn it off.
+// They carry bootstrap's wt- WORKTREE_ID; hosted deployments set another value, such
+// as cloud-dev, and keep Next's default, as does a plain pnpm dev.
+const bootstrapStack = /^wt-[0-9a-f]{12}$/.test(process.env.WORKTREE_ID ?? "");
+
 // Sent with every response, static files included. The Content Security Policy,
 // including frame-ancestors 'none', is set per page in proxy.ts.
 const securityHeaders = [
@@ -28,17 +35,12 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()",
   },
-  // Production only: next dev and loopback stacks are plain HTTP. Without
+  // Deployments only: next dev is plain HTTP, and a bootstrap stack's production
+  // build (pnpm bootstrap --production-build) serves loopback or a Tailscale host that
+  // other services share, which a two-year pin would force onto HTTPS. Without
   // includeSubDomains, so an app on an apex domain doesn't force HTTPS on its siblings.
-  ...(process.env.NODE_ENV === "production" ? [{ key: "Strict-Transport-Security", value: "max-age=63072000" }] : []),
+  ...(process.env.NODE_ENV === "production" && !bootstrapStack ? [{ key: "Strict-Transport-Security", value: "max-age=63072000" }] : []),
 ];
-
-// Next's agent upgrade check looks up npm advisories once next dev is ready. When a
-// coding agent started the server and the installed Next has an advisory, it stops
-// next dev, and bootstrap then stops the whole stack. Bootstrap stacks turn it off.
-// They carry bootstrap's wt- WORKTREE_ID; hosted deployments set another value, such
-// as cloud-dev, and keep Next's default, as does a plain pnpm dev.
-const bootstrapStack = /^wt-[0-9a-f]{12}$/.test(process.env.WORKTREE_ID ?? "");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
