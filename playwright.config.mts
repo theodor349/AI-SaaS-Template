@@ -15,23 +15,24 @@ const consentRejected = {
   secure: appUrl.protocol === "https:", sameSite: "Lax" as const,
 };
 
-// Specs that call the Polar sandbox, directly or through checkout. They run one
-// at a time: in parallel they spend the app's sandbox Polar budget in
-// convex/rateLimits.ts and fail with RATE_LIMITED, and other worktrees share
-// the organization's limit too.
-const polarSpecs = ["account", "billing", "landing", "withdrawal"].map((name) => `${name}.spec.mts`);
+// Tests that spend the Polar sandbox budget: @polar opens a real checkout, and
+// @serial reaches the sandbox some other way. They run one at a time: in parallel
+// they spend the app's sandbox Polar budget in convex/rateLimits.ts and fail with
+// RATE_LIMITED, and other worktrees share the organization's limit too. Every
+// other test mocks checkout or publishes fixture billing state, which never
+// reaches Polar, so it runs in parallel.
+const sandboxTests = /@polar|@serial/;
 
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.mts",
   // Every test creates its own users and data, so specs run in parallel. More
-  // workers would not finish sooner, because the one-at-a-time Polar specs take
-  // longest, and would load the machine that other worktrees and CI share.
+  // workers would load the machine that other worktrees and CI share.
   workers: 3,
-  // Polar first, so its chain starts while the other workers take the rest.
+  // Serial first, so its chain starts while the other workers take the rest.
   projects: [
-    { name: "polar", testMatch: polarSpecs, workers: 1 },
-    { name: "parallel", testIgnore: polarSpecs },
+    { name: "serial", grep: sandboxTests, workers: 1 },
+    { name: "parallel", grepInvert: sandboxTests },
   ],
   retries: 0,
   timeout: 90_000,
@@ -44,6 +45,9 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     baseURL: config.env.APP_URL,
     storageState: { cookies: [consentRejected], origins: [] },
+    // A production build registers the offline page's service worker, which next dev
+    // never does. Blocked so navigation and request routing work the same in both.
+    serviceWorkers: "block",
     // Clerk testing/session tokens must not end up in recorded network artifacts.
     trace: "off",
     screenshot: "off",

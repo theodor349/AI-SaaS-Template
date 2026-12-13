@@ -63,7 +63,7 @@ function describe(state, paths) {
   const recorded = state.status === "stale" ? ` (recorded ${state.recordedStatus}; pid ${state.pid} is no longer that bootstrap)` : ` (pid ${state.pid})`;
   const lines = [
     `Bootstrap: ${state.status}${recorded}`,
-    `Worktree: ${state.worktreeId}  Mode: ${state.mode}  Polar: ${state.polar ? "on" : "off"}`,
+    `Worktree: ${state.worktreeId}  Mode: ${state.mode}  Polar: ${state.polar ? "on" : "off"}  Next: ${state.productionBuild ? "production build" : "next dev"}`,
     `App: ${state.urls.app}`, `Convex: ${state.urls.convex}`, `Site: ${state.urls.site}`,
   ];
   const headroom = describeHeadroomWait(state);

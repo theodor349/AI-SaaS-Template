@@ -5,9 +5,10 @@ name: E2E
 run-name: ${{ inputs.suite == 'nightly' && 'Nightly E2E' || '' }}
 
 # Runs the integration and browser suites against a real local stack: bootstrap's
-# local Convex backend, the shared Clerk development instance, and the shared
-# Polar sandbox organization. Provider rate limits are shared with local agents,
-# so pull requests only run when they carry the `run-e2e` or `run-e2e-full`
+# local Convex backend, a production build of the app (next build, then next
+# start, so no page compiles on its first request), the shared Clerk development
+# instance, and the shared Polar sandbox organization. Provider rate limits are
+# shared with local agents, so pull requests only run when they carry the `run-e2e` or `run-e2e-full`
 # label. With `run-e2e`, every run, from adding the label to each later push,
 # runs the tests tagged @critical plus the specs that tests/e2e/spec-map.json
 # maps to the files the pull request changes against main. A change to a shared
@@ -221,10 +222,11 @@ jobs:
         id: bootstrap
         run: |
           mkdir -p "$RUNNER_TEMP/e2e-logs"
-          nohup pnpm bootstrap --local > "$RUNNER_TEMP/e2e-logs/bootstrap-console.log" 2>&1 &
+          nohup pnpm bootstrap --local --production-build > "$RUNNER_TEMP/e2e-logs/bootstrap-console.log" 2>&1 &
+      # Includes next build, which takes a few minutes on a busy runner.
       - name: Wait for bootstrap
         id: ready
-        run: pnpm bootstrap:wait --timeout 600
+        run: pnpm bootstrap:wait --timeout 900
 
       - name: Integration tests
         id: integration

@@ -14,7 +14,8 @@ async function exportData(page: Page) {
   return JSON.parse(await readFile(await download.path(), "utf8")) as Export;
 }
 
-test("users download their data from the account page, including a pending deletion request", { tag: "@critical" }, async ({ page, createUser, sync }) => {
+// @serial: its deletion request looks the customer up in the Polar sandbox.
+test("users download their data from the account page, including a pending deletion request", { tag: ["@critical", "@serial"] }, async ({ page, createUser, sync }) => {
   const user = await createUser();
   let call: ActionCall<Record<string, JSONValue>> | undefined;
   sync.onAction("account/dataExport:download", (held) => { call = held; });

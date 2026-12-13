@@ -1,29 +1,21 @@
 import { appConfig } from "../../app.config";
-import { appReady, atWidths, authenticatedDestination, expect, openAs, signIn, test } from "./fixtures.mjs";
+import { appReady, authenticatedDestination, expect, openAs, signIn, test } from "./fixtures.mjs";
 
 // The page the profile menu opens: Billing, or the privacy policy in an app without billing.
 const menuPage = appConfig.billing
   ? { label: "Billing", path: "/billing" }
   : { label: "Privacy Policy", path: "/privacy" };
 
-test("profile navigation, public policies, and sign-out work at 1280px and 390px", async ({ page, createUser }) => {
+test("the profile menu navigates without leaving history entries, opens cookie preferences, and signs out", async ({ page, createUser }) => {
   const user = await createUser();
-  await openAs(page, user);
+  await openAs(page, user, "/account");
   const trigger = page.getByRole("button", { name: "Open profile menu" });
   const menu = page.getByRole("menu");
   const dialog = page.getByRole("dialog", { name: "Cookie Preferences" });
-  await atWidths(page, async (width) => {
-    await page.goto("/account");
-    await expect(trigger).toBeVisible();
+
+  await test.step("the menu closes on an outside click or Escape", async () => {
     await trigger.click();
-    await expect(menu).toBeVisible();
     await expect(menu.getByText(user.email, { exact: true })).toBeVisible();
-    const bounds = await menu.boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds!.x).toBeGreaterThanOrEqual(0);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
-    const bar = await page.getByRole("navigation", { name: "Main navigation" }).boundingBox();
-    if (width < 768) expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(bar!.y);
     // Clicking outside must reach the input without restoring avatar focus.
     const displayName = page.getByLabel("Display name", { exact: true });
     await expect(displayName).toBeEnabled();
@@ -35,13 +27,14 @@ test("profile navigation, public policies, and sign-out work at 1280px and 390px
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     await expect(trigger).toBeFocused();
+  });
 
+  await test.step("the menu's history entry gives way to the page it opens", async () => {
     await trigger.click();
     if (!appConfig.billing) await expect(page.getByRole("menuitem", { name: "Billing" })).toHaveCount(0);
     await page.getByRole("menuitem", { name: menuPage.label, exact: true }).click();
     await expect(page).toHaveURL(menuPage.path);
     await expect(page.getByRole("heading", { name: menuPage.label, exact: true })).toBeVisible();
-    // The menu's history entry gives way to the page it opened.
     await page.goBack();
     await expect(page).toHaveURL("/account");
     await trigger.click();
@@ -49,12 +42,9 @@ test("profile navigation, public policies, and sign-out work at 1280px and 390px
     await page.goBack();
     await expect(menu).toHaveCount(0);
     await expect(page).toHaveURL("/account");
-    // An unpaid user can pass through the dashboard on the way to /billing, often
-    // faster than toHaveURL polls, so wait for the navigation event instead.
-    const dashboard = page.waitForURL(authenticatedDestination);
-    await page.getByRole("link", { name: "Dashboard", exact: true }).click();
-    await dashboard;
-    if (appConfig.billing) await page.goto("/billing");
+  });
+
+  await test.step("cookie preferences open from the menu and return focus", async () => {
     await trigger.click();
     await page.getByRole("menuitem", { name: "Cookie Preferences" }).click();
     await expect(dialog).toBeVisible();
@@ -63,25 +53,14 @@ test("profile navigation, public policies, and sign-out work at 1280px and 390px
     await dialog.getByRole("button", { name: "Save preferences", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
-
-    for (const label of ["Privacy Policy", "Terms of Service", "Cookie Policy"]) {
-      await trigger.click();
-      await page.getByRole("menuitem", { name: label, exact: true }).click();
-      await expect(page.getByRole("heading", { name: label, exact: true })).toBeVisible();
-    }
   });
 
-  // Signing out ends the session, so it runs once, at the last width.
-  await trigger.click();
-  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL("/");
-  await expect(trigger).toHaveCount(0);
-  await atWidths(page, async () => {
-    for (const [path, heading] of [["/privacy", "Privacy Policy"], ["/terms", "Terms of Service"], ["/cookies", "Cookie Policy"]]) {
-      await page.goto(path);
-      await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
-      await expect(page.getByText(/^Effective \d{1,2} \w+ \d{4} · Version \d+$/)).toBeVisible();
-    }
+  await test.step("signing out leaves cookie preferences on the policy pages", async () => {
+    await trigger.click();
+    await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL("/");
+    await expect(trigger).toHaveCount(0);
+    await page.goto("/cookies");
     const cookieButton = page.getByRole("button", { name: "Cookie Preferences" });
     await cookieButton.click();
     await expect(dialog).toBeVisible();

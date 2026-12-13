@@ -17,9 +17,9 @@ const PUBLIC_ROUTES = ["/", "/sign-in", "/sign-up", "/privacy", "/terms", "/cook
 // redirect a signed-out request before they compile, so a signed-in browser
 // opens those, as a user with seeded paid access: the pages then render in full
 // and the backend calls Polar for nothing. A stack stays warm until it restarts,
-// so each bootstrap run is warmed once.
-async function warmUpRoutes(local: ReturnType<typeof resolveLocalTestConfig>) {
-  const stack = readState(bootstrapPaths(local.config.root).state);
+// so each bootstrap run is warmed once. A production build has nothing to compile.
+async function warmUpRoutes(local: ReturnType<typeof resolveLocalTestConfig>, stack: ReturnType<typeof readState>) {
+  if (stack?.productionBuild) return;
   const run = `${stack?.pid}:${stack?.processStart}`;
   const marker = join(local.config.root, ".playwright/warmed-stack");
   try {
@@ -59,6 +59,10 @@ export default async function globalSetup() {
   } catch {
     throw new Error("Clerk testing-token setup failed. Check the worktree's development credentials; provider error details are omitted.");
   }
+  const stack = readState(bootstrapPaths(local.config.root).state);
+  if (!stack?.productionBuild) {
+    console.log("Note: this stack runs next dev. CI tests a production build, which pnpm bootstrap --detach --production-build starts.");
+  }
   // Tests pass on a cold stack too, so a failed warm-up must not fail the run.
-  await warmUpRoutes(local).catch((error: Error) => console.warn(`Route warm-up did not finish: ${error.message}`));
+  await warmUpRoutes(local, stack).catch((error: Error) => console.warn(`Route warm-up did not finish: ${error.message}`));
 }

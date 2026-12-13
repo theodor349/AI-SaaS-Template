@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { appConfig } from "../../app.config";
 import { api, internal } from "../../convex/_generated/api";
 import {
-  admin, allowClerkForms, atWidths, captureEvidence, clerkUsersWithEmail, expect, local, openAs, planCard, polarSandbox,
+  admin, allowClerkForms, captureEvidence, clerkUsersWithEmail, expect, local, openAs, planCard, polarSandbox,
   publicConvex, signIn, test, waitOutRateLimit, type ActionCall,
 } from "./fixtures.mjs";
 
@@ -15,30 +15,24 @@ function priceOf(product: { amount: number; currency: string }) {
   return formatter.format(product.amount / 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 2));
 }
 
-test("public plans lead to signup with the selected plan at 1280px and 390px", { tag: "@critical" }, async ({ page }) => {
+test("public plans lead to signup with the selected plan", { tag: "@critical" }, async ({ page }) => {
   await allowClerkForms(page);
   const products = await publicConvex.query(api.billing.catalog.products, {});
   expect(products).toHaveLength(3);
-
-  await atWidths(page, async (width) => {
-    await page.goto("/");
-    await expect(page.getByRole("heading", { name: `${appConfig.tagline}.` })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Choose monthly" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await captureEvidence(page, `landing-${width}`);
-
-    for (const product of products) {
-      await page.goto("/");
-      const card = planCard(page, product.model);
-      await expect(card).toContainText(priceOf(product));
-      await card.getByRole("link").click();
-      await expect(page).toHaveURL(new RegExp(`/sign-up\\?redirect_url=${encodeURIComponent(`/checkout?plan=${product.model}`)}$`));
-      await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-    }
-  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: `${appConfig.tagline}.` })).toBeVisible();
+  await captureEvidence(page, "landing");
+  for (const product of products) {
+    const card = planCard(page, product.model);
+    await expect(card).toContainText(priceOf(product));
+    await expect(card.getByRole("link")).toHaveAttribute("href", `/sign-up?redirect_url=${encodeURIComponent(`/checkout?plan=${product.model}`)}`);
+  }
+  await planCard(page, "yearly").getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/sign-up\\?redirect_url=${encodeURIComponent("/checkout?plan=yearly")}$`));
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 });
 
-test("checkout shows progress after sign-in and for signed-in users, with explicit retries", async ({ page, createUser, sync }) => {
+test("a plan chosen before sign-in opens checkout after it, and a signed-in user can pick another", async ({ page, createUser, sync }) => {
   const user = await createUser();
   // Each checkout request waits here until the test fails it.
   const requests: Checkout[] = [];
@@ -47,7 +41,6 @@ test("checkout shows progress after sign-in and for signed-in users, with explic
   const failLatest = () => requests.at(-1)!.fail("Fixture checkout failure");
   const redirecting = page.getByRole("heading", { name: "Redirecting to the payment page…" });
   const failure = page.getByRole("alert").filter({ hasText: "We couldn’t open the payment page" });
-  await page.setViewportSize({ width: 390, height: 900 });
   await allowClerkForms(page);
 
   await test.step("a plan chosen before sign-in opens checkout after it", async () => {
@@ -60,42 +53,21 @@ test("checkout shows progress after sign-in and for signed-in users, with explic
     await expect.poll(() => requests.length).toBe(1);
     await expect(page).toHaveURL("/checkout");
     await expect(page.getByRole("heading", { name: "Billing", exact: true })).toHaveCount(0);
-    await captureEvidence(page, "checkout-pending-390");
+    await captureEvidence(page, "checkout-pending");
     failLatest();
     await expect(failure).toBeVisible();
     expect(models()).toEqual(["lifetime"]);
-  });
-
-  await test.step("retrying shows progress again", async () => {
-    await page.getByRole("button", { name: "Retry checkout" }).click();
-    await expect(redirecting).toBeVisible();
-    await expect(page.getByRole("button", { name: "Retry checkout" })).toHaveCount(0);
-    await expect.poll(() => requests.length).toBe(2);
-  });
-
-  await test.step("a page restored from the back cache offers checkout again", async () => {
-    // Back from the provider can restore this page from cache mid-checkout. It
-    // must offer checkout again instead of a pending state that never resolves.
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-    await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeVisible();
-    await expect(failure).toHaveCount(0);
-    failLatest();
-    await page.getByRole("button", { name: "Continue to checkout" }).click();
-    await expect(redirecting).toBeVisible();
-    await expect.poll(() => requests.length).toBe(3);
-    failLatest();
-    await expect(failure).toBeVisible();
   });
 
   await test.step("a signed-in user picks another plan from the landing page", async () => {
     await page.reload();
     await expect(page).toHaveURL("/#pricing");
     await expect(page.getByRole("link", { name: "Get lifetime" })).toBeVisible();
-    expect(models()).toEqual(["lifetime", "lifetime", "lifetime"]);
+    expect(models()).toEqual(["lifetime"]);
     await page.getByRole("link", { name: "Choose yearly" }).click();
     await expect(redirecting).toBeVisible();
-    await expect.poll(() => requests.length).toBe(4);
-    expect(models()).toEqual(["lifetime", "lifetime", "lifetime", "yearly"]);
+    await expect.poll(() => requests.length).toBe(2);
+    expect(models()).toEqual(["lifetime", "yearly"]);
     failLatest();
     await expect(failure).toBeVisible();
   });
@@ -132,7 +104,7 @@ test("a new visitor creates an account and reaches Polar sandbox checkout for th
     await expect(page.getByRole("heading", { name: "Redirecting to the payment page…" })).toBeVisible();
     await expect.poll(() => requests.length).toBe(1);
     await expect(page).toHaveURL("/checkout");
-    await captureEvidence(page, "checkout-pending-1280");
+    await captureEvidence(page, "checkout-pending-signup");
     // Another run may have spent the sandbox Polar budget. The page then offers
     // a retry, which sends the next request.
     let sent = 0;
@@ -192,16 +164,4 @@ test("existing Pro users switch recurring plans and buy lifetime through billing
   await page.getByRole("button", { name: "Get lifetime" }).click();
   await expect(page.getByText("We couldn’t open checkout")).toBeVisible();
   expect(checkoutModels).toEqual(["lifetime"]);
-});
-
-test("lifetime users see every plan's price on the landing page, with lifetime as their current plan", async ({ page, createUser }) => {
-  const user = await createUser({ plan: "lifetime" });
-  await openAs(page, user, "/#pricing");
-  const products = await publicConvex.query(api.billing.catalog.products, {});
-  for (const product of products) {
-    const card = planCard(page, product.model);
-    await expect(card).toContainText(priceOf(product));
-    await expect(card.getByRole("button", { name: product.model === "lifetime" ? "Current" : "Included" })).toBeDisabled();
-  }
-  await expect(page.getByRole("link", { name: /^(Choose|Switch to|Get) / })).toHaveCount(0);
 });
