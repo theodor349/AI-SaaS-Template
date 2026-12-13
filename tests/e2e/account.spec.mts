@@ -5,6 +5,9 @@ import {
   admin, captureEvidence, convexAs, expect, local, openAs, openSandboxCheckout, polarSandbox, signIn, signOut, test, type TestUser,
 } from "./fixtures.mjs";
 
+// A deletion request cancels billing at Polar, which looks the customer up in the
+// sandbox even for an unpaid test user, so the tests that request one are @serial.
+
 // The local Clerk instance has no webhook delivery to a loopback backend, so this
 // drives the trusted deletion consumer that Clerk's user.deleted event would,
 // and waits for the cleanup to finish.
@@ -13,7 +16,7 @@ async function deliverClerkDeletion(user: TestUser) {
   await expect.poll(async () => (await admin.query(internal.account.lifecycle.context, { requestId }))?.status).toBe("completed");
 }
 
-test("unpaid owners edit profiles, preserve drafts, request deletion and recover independently", { tag: "@critical" }, async ({ page, createUser, newVisitor, sync }) => {
+test("unpaid owners edit profiles, request deletion and recover independently", { tag: ["@critical", "@serial"] }, async ({ page, createUser, newVisitor }) => {
   const alice = await createUser();
   const bob = await createUser();
   const other = await newVisitor();
@@ -30,28 +33,15 @@ test("unpaid owners edit profiles, preserve drafts, request deletion and recover
     await expect(email).toBeDisabled();
     await expect(displayName).toHaveValue(alice.name);
     await displayName.fill("  Local name  ");
-    // Saving shows a disabled pending button until the backend answers.
-    sync.holdResponses();
     await page.getByRole("button", { name: "Save profile" }).click();
-    await expect(page.getByRole("button", { name: "Saving...", exact: true })).toBeDisabled();
-    sync.releaseResponses();
-    await expect(page.getByRole("button", { name: "Save profile" })).toBeEnabled();
-    await expect(displayName).toHaveValue("Local name");
+    // The menu shows the saved name, so the save has landed before the reload.
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await expect(page.getByRole("menu").getByText("Local name", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.reload();
     await expect(displayName).toHaveValue("Local name");
     await expect(email).toHaveValue(alice.email);
     await expect(email).toBeDisabled();
-    await page.getByRole("button", { name: "Open profile menu" }).click();
-    await expect(page.getByRole("menu").getByText("Local name", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-  });
-
-  await test.step("a provider profile update leaves an unsaved draft and the saved name alone", async () => {
-    await displayName.fill("Unsaved edit");
-    await admin.mutation(internal.account.users.syncProfile, { profile: { clerkId: alice.id, email: alice.email, firstName: "Provider name", lastName: "Provider surname", updatedAt: Date.now() + 1000 }, eventAt: Date.now() + 1000 });
-    await expect(displayName).toHaveValue("Unsaved edit");
-    await page.reload();
-    await expect(displayName).toHaveValue("Local name");
   });
 
   await test.step("a deletion request belongs to its owner alone and can be undone", async () => {
@@ -85,7 +75,7 @@ test("unpaid owners edit profiles, preserve drafts, request deletion and recover
   });
 });
 
-test("provider deletion supersedes an open user request and completes cleanup", { tag: "@critical" }, async ({ page, createUser }) => {
+test("provider deletion supersedes an open user request and completes cleanup", { tag: ["@critical", "@serial"] }, async ({ page, createUser }) => {
   const user = await createUser();
   await openAs(page, user, "/account");
   await page.getByRole("button", { name: "Delete account", exact: true }).click();

@@ -1,13 +1,16 @@
 import type { BrowserContext, Page, Request } from "@playwright/test";
 import { CONSENT_COOKIE, CONSENT_MAX_AGE_SECONDS } from "../../lib/consent/cookie";
-import { appUrl, atWidths, captureEvidence, clearCrash, expect, local, requestCrash, test } from "./fixtures.mjs";
+import { appUrl, captureEvidence, clearCrash, expect, local, requestCrash, test } from "./fixtures.mjs";
 
 // Every test here starts as a first-time visitor.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// Whether the browser Sentry SDK has started in the open document. Its init creates
+// the global carrier, which nothing else on the app's pages sets. Chunk names can't
+// tell: a production build names chunks by hash.
+const sentryStarted = (page: Page) => page.evaluate(() => "__SENTRY__" in window);
+
 // Bootstrap points browser Sentry at the app's fake ingest route (next.config.js).
-// Development chunks of the SDK are named after its @sentry packages; the app's own
-// tiny loader stub for lib/sentry/browser.ts may be fetched early and doesn't count.
 function watchSentry(page: Page) {
   const requests: Request[] = [];
   page.on("request", (request) => {
@@ -15,7 +18,6 @@ function watchSentry(page: Page) {
   });
   const envelopes = () => requests.filter((request) => request.url().includes("/e2e/sentry/api/1/envelope"));
   return {
-    code: () => requests.filter((request) => /\/_next\/static\/.*(@|%40)sentry/.test(request.url())),
     envelopes,
     /** The reports of client crashes, or only of the crash that `crashOnClient` gave this name. */
     crashReports: (crash = "") => envelopes().filter((request) => {
@@ -61,22 +63,6 @@ async function setAnalytics(page: Page, granted: boolean) {
   await expect(dialog).toHaveCount(0);
 }
 
-test("the banner leaves the cookie page usable at 1280px and 390px", async ({ page }) => {
-  await page.goto("/cookies");
-  const dialog = page.getByRole("dialog", { name: "Cookie Preferences" });
-  await atWidths(page, async (width) => {
-    await expect(banner(page)).toBeVisible();
-    await expect(page.getByRole("cell", { name: "__client_uat" })).toBeVisible();
-    await captureEvidence(page, `cookies-banner-${width}`);
-    await page.getByRole("button", { name: "Cookie Preferences" }).click();
-    await expect(dialog.getByRole("list", { name: "Analytics services" })).toContainText("Sentry");
-    await captureEvidence(page, `preferences-${width}`);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(banner(page)).toBeVisible();
-  });
-});
-
 test("Reject all never loads Sentry and is remembered", { tag: "@critical" }, async ({ page, context }) => {
   const sentry = watchSentry(page);
   await page.goto("/cookies");
@@ -89,12 +75,13 @@ test("Reject all never loads Sentry and is remembered", { tag: "@critical" }, as
   expect(cookie!.expires - Date.now() / 1000).toBeLessThanOrEqual(CONSENT_MAX_AGE_SECONDS);
 
   await crashOnClient(page, context, "rejected");
-  // A granted choice loads Sentry as soon as the page has read it, which a
+  expect(await sentryStarted(page)).toBe(false);
+  // A granted choice starts Sentry as soon as the page has read it, which a
   // hydrated page has. The watch holds every request since the test began.
   await page.goto("/");
   await hydrated(page);
   await expect(banner(page)).toHaveCount(0);
-  expect(sentry.code().map((request) => request.url())).toEqual([]);
+  expect(await sentryStarted(page)).toBe(false);
   expect(sentry.envelopes()).toEqual([]);
 });
 
@@ -105,7 +92,7 @@ test("Accept all starts Sentry, which reports client errors, and is remembered",
   await captureEvidence(page, "landing-banner");
   await banner(page).getByRole("button", { name: "Accept all" }).click();
   await expect(banner(page)).toHaveCount(0);
-  await expect.poll(() => sentry.code().length).toBeGreaterThan(0);
+  await expect.poll(() => sentryStarted(page)).toBe(true);
 
   await crashOnClient(page, context, "accepted");
   await expect.poll(() => sentry.crashReports().length).toBe(1);
@@ -122,7 +109,7 @@ test("withdrawing analytics stops Sentry in the same page, and granting it again
   const sentry = watchSentry(page);
   await page.goto("/cookies");
   await banner(page).getByRole("button", { name: "Accept all" }).click();
-  await expect.poll(() => sentry.code().length).toBeGreaterThan(0);
+  await expect.poll(() => sentryStarted(page)).toBe(true);
   await page.evaluate(() => { (window as unknown as { samePage: boolean }).samePage = true; });
 
   await setAnalytics(page, false);

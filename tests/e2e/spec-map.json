@@ -81,7 +81,7 @@
     {
       "area": "Billing, checkout, plans",
       "polar": true,
-      "specs": ["billing.spec.mts", "billing-loading.spec.mts", "landing.spec.mts", "withdrawal.spec.mts"],
+      "specs": ["billing.spec.mts", "landing.spec.mts", "withdrawal.spec.mts"],
       "paths": [
         "tests/e2e/checkout.mts",
         "app/(protected)/billing/**",
@@ -105,7 +105,7 @@
     },
     {
       "area": "Account page",
-      "specs": ["account.spec.mts", "account-loading.spec.mts", "data-export.spec.mts", "theme.spec.mts"],
+      "specs": ["account.spec.mts", "data-export.spec.mts", "theme.spec.mts"],
       "paths": [
         "app/(protected)/account/**",
         "convex/account/dataExport*.ts",
@@ -166,7 +166,7 @@
     },
     {
       "area": "Legal pages",
-      "specs": ["legal.spec.mts", "consent.spec.mts"],
+      "specs": ["consent.spec.mts"],
       "paths": ["app/(legal)/**", "content/legal/**", "lib/legal/**"]
     }
   ]

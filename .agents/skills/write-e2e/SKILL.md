@@ -34,20 +34,22 @@ test("a Pro user renames a project", async ({ page, createUser }) => {
 | A subscription state such as canceled, ended or switching | `billing.publish(user, state)` |
 | To hold, replace or count what the backend sends, answer an action, or cut the connection | the `sync` fixture |
 | To delete something the test created outside the browser | `cleanup(() => ...)` |
-| The same checks at desktop and phone width | `atWidths(page, check)` |
-| A skeleton or pending label that must not shift the layout | `expectStableLayout(elements, change)` |
 | To prove a state never flashed | `watchForText(page, pattern)` |
 | Polar's sandbox API | `polarSandbox()`, and `openSandboxCheckout` for a real checkout |
 
 Add a helper to `fixtures.mts` when a second spec needs the same thing. A helper only one spec uses stays in that spec.
 
+## What belongs in an E2E test
+
+An E2E test proves a flow through the real stack: sign-in, Convex, billing state, routing. Test a page's states with mocked data, anything behind a timer, and pending or loading states as vitest component tests with [`tests/component/render.tsx`](../../../tests/component/render.tsx), [`tests/component/fake-convex.ts`](../../../tests/component/fake-convex.ts) and `vi.useFakeTimers()`, as [`app/(protected)/billing/page.test.tsx`](../../../app/(protected)/billing/page.test.tsx) does. Don't use `page.clock`, check sizes or positions unless the size is the bug, check copy for its own sake, or repeat a test at a second width. A screenshot for a PR comes from `captureEvidence`, which does nothing in CI, so don't resize or switch themes only for it.
+
 ## Rules that keep tests from flaking
 
-- Never wait a fixed time. Wait for what the user would see, with `expect(locator)` or `expect.poll`. Run a timeout with `page.clock.install()` before the page loads and `page.clock.fastForward`. To prove something did not happen, check at a later point that is itself awaited, such as the next thing that did happen.
-- A page from `next dev` shows its buttons before it has hydrated. After `page.goto`, wait for live data or a signed-in control before the first click, or call `appReady(page)` on a public page.
+- Never wait a fixed time. Wait for what the user would see, with `expect(locator)` or `expect.poll`. To prove something did not happen, check at a later point that is itself awaited, such as the next thing that did happen.
+- A server-rendered page shows its buttons before it has hydrated. After `page.goto`, wait for live data or a signed-in control before the first click, or call `appReady(page)` on a public page.
 - Find elements by role or label. Give a repeated card or row a helper in the spec, as `note()` does.
 - Let fixtures clean up. Their teardown gets its own time after a test times out, which a `finally` in the test body does not.
-- Each real Polar call spends a limit shared by all worktrees and CI. Seed billing state with `createUser({ plan })` and `billing.publish`, and reach the sandbox only when the test is about the real checkout. A spec that does goes in `polarSpecs` in [`playwright.config.mts`](../../../playwright.config.mts), which runs those one at a time.
+- Each real Polar call spends a limit shared by all worktrees and CI. Seed billing state with `createUser({ plan })` and `billing.publish`, and reach the sandbox only when the test is about the real checkout. [`playwright.config.mts`](../../../playwright.config.mts) runs the tests tagged `@polar` or `@serial` one at a time and the rest in parallel. Tag a test `@serial` when it reaches the sandbox without opening a checkout, as a withdrawal's refund or an account deletion's billing cleanup does, so it runs alone but stays in pull request and nightly runs.
 - Tag a test `@polar` when it calls `polarSandbox()` or `openSandboxCheckout`, or sends a real `billing/polar:checkout` or `recover` on to the backend. A test with both tags takes `{ tag: ["@critical", "@polar"] }`. Pull request runs, the nightly critical run and `pnpm test:e2e:affected` leave `@polar` tests out unless the change touches an area marked `polar` in [`tests/e2e/spec-map.json`](../../../tests/e2e/spec-map.json) or a spec that has them. The Sunday full run and the `run-e2e-full` label run them. A unit test fails when a test calls the sandbox without the tag. Don't tag a test that only uses seeded billing state.
 - Name the phases of a long test with `test.step`. The run prints each step with its duration, so a slow or failed phase shows by name.
 - Tag a test `@critical` only when its failure would cost money, leak data, lock users out, or break a legal duty.
