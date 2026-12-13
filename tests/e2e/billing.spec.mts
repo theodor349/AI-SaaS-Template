@@ -16,6 +16,9 @@ test("selected plan opens checkout once after authentication; success URL alone 
     checkoutModels.push(call.args.model);
     call.fail("Fixture checkout failure");
   });
+  // The billing page asks Polar after a buyer returns. This user never paid, so
+  // answer for Polar rather than create a sandbox customer.
+  sync.onAction("billing/polar:recover", (call) => call.succeed(null));
 
   await test.step("the plan in the URL opens checkout once, after sign-in", async () => {
     await page.goto("/checkout?plan=yearly");
@@ -38,7 +41,9 @@ test("selected plan opens checkout once after authentication; success URL alone 
     await expect(page.getByRole("heading", { name: "Notes", exact: true })).toHaveCount(0);
     await page.goto("/billing?confirmation=lifetime&customer_session_token=fixture-session");
     await expect(page).toHaveURL("/billing?confirmation=lifetime");
-    await expect(page.getByText(/Payment confirmation pending/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Confirming your payment" })).toBeVisible();
+    await expect(page.getByText(/^Waiting for confirmation/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Get lifetime" })).toHaveCount(0);
     await expect(page.getByText("Your paid access is confirmed.")).toHaveCount(0);
     const client = await convexAs(page);
     await expect(client.query(api.billing.account.application, {})).rejects.toThrow("PAID_ACCESS_REQUIRED");

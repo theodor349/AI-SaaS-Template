@@ -11,8 +11,12 @@ import type { CheckoutPlan } from "../../_components/use-checkout";
 import { useBillingRequests } from "./billing-actions-provider";
 import { PlanSwitchConfirmation } from "./plan-switch-confirmation";
 import { BILLING_REQUEST_ERROR } from "./use-billing-actions";
+import { useReturnedPlan } from "./use-payment-return";
 
 export function BillingPlans() {
+  // A buyer back from checkout waits for that payment, so offering plans again
+  // would invite a second purchase.
+  if (useReturnedPlan()) return null;
   return (
     <AuthBoundary pending={<BillingPlansSkeleton />}>
       <BillingPlansContent />

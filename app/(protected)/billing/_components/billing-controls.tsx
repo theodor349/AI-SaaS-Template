@@ -9,6 +9,7 @@ import { Button, ButtonLabel } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { appConfig } from "@/app.config";
 import { api } from "@/convex/_generated/api";
 import { planLabels } from "@/convex/billing/plans";
@@ -78,6 +79,10 @@ function BillingControlsContent() {
   if (lifetime) {
     title = "Lifetime access";
     description = "You have lifetime access.";
+  }
+  if (paymentReturn.plan && paymentReturn.pending) {
+    title = "Confirming your payment";
+    description = `We’re confirming your ${planLabels[paymentReturn.plan]} purchase.`;
   }
 
   const recurring = status.state === "active" && status.model !== "lifetime";
@@ -155,11 +160,7 @@ function BillingControlsContent() {
                 />
               </div>
             )}
-            {paymentReturn.pending && (
-              <p role="status">
-                Payment confirmation pending. We’ll open {appConfig.appName} when paid access is confirmed.
-              </p>
-            )}
+            {paymentReturn.pending && <PaymentConfirmation delayed={paymentReturn.delayed} />}
             {paymentReturn.confirmed && (
               <p role="status">Payment confirmed. Opening {appConfig.appName}…</p>
             )}
@@ -215,5 +216,29 @@ function BillingControlsContent() {
         </CardFooter>
       )}
     </Card>
+  );
+}
+
+function PaymentConfirmation({ delayed }: { delayed: boolean }) {
+  if (!delayed) {
+    return (
+      <div className="flex gap-3">
+        {/* One line tall, so the spinner sits beside the first line when the text wraps. */}
+        <span className="flex h-lh items-center">
+          <Spinner aria-hidden="true" />
+        </span>
+        <p role="status">Waiting for confirmation. We’ll open {appConfig.appName} as soon as your access is ready.</p>
+      </div>
+    );
+  }
+  return (
+    <Alert>
+      <AlertTitle>Your payment went through</AlertTitle>
+      <AlertDescription>
+        Polar received your payment, but your access isn’t confirmed yet. We’ll keep checking and
+        open {appConfig.appName} once it is. If nothing changes in a few minutes, email{" "}
+        <a href={`mailto:${appConfig.supportEmail}`}>{appConfig.supportEmail}</a> and we’ll sort it out.
+      </AlertDescription>
+    </Alert>
   );
 }
