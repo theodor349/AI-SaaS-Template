@@ -2,8 +2,9 @@
 
 import { useClerk, useUser } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
-import { useRef, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Link } from "@/components/navigation/link";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
 import { Cookie, CreditCard, Download, FileText, LogOut, Settings, Shield, SlidersHorizontal, UserRound } from "lucide-react";
 import { DropdownMenu, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -30,6 +31,7 @@ export function ProfileMenu() {
   const current = useQuery(api.account.users.current, isAuthenticated ? {} : "skip");
   const { signOut } = useClerk();
   const { canInstall, install } = useInstallPrompt();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -37,6 +39,12 @@ export function ProfileMenu() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const displayName = current?.status === "ready" ? current.user.displayName : null;
   const name = displayName || "Your account";
+
+  // The menu's links mount only when it opens, too late to prefetch on a slow network.
+  // See site-navigation.tsx for why prefetching signed-in pages is safe.
+  useEffect(() => {
+    for (const { href } of accountPages) router.prefetch(href);
+  }, [router]);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -72,7 +80,7 @@ export function ProfileMenu() {
             <MenuPrimitive.Group className={styles.menuGroup} aria-label="Account pages">
               {accountPages.map(({ href, label, icon: Icon }) => (
                 <MenuPrimitive.Item key={href} asChild>
-                  <Link href={href} prefetch={false} className={styles.menuItem} aria-label={label}>
+                  <Link href={href} className={styles.menuItem} aria-label={label}>
                     <Icon aria-hidden="true" size={16} /><span className={styles.pageLabel}>{label}</span>
                   </Link>
                 </MenuPrimitive.Item>

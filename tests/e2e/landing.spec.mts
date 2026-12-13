@@ -152,11 +152,14 @@ test("existing Pro users switch recurring plans and buy lifetime through billing
   await expect(page).toHaveURL("/billing?plan=yearly");
   await expect(page.getByRole("alertdialog", { name: "Switch to yearly?" })).toBeVisible();
   await page.getByRole("button", { name: "Keep current plan" }).click();
+  // Dismissing drops ?plan= with a client navigation, which would abort a goto it overlaps.
+  await expect(page).toHaveURL("/billing");
   await page.goto("/checkout?plan=yearly");
   await expect(page).toHaveURL("/billing?plan=yearly");
   await expect(page.getByRole("alertdialog", { name: "Switch to yearly?" })).toBeVisible();
   expect(checkoutModels).toEqual([]);
   await page.getByRole("button", { name: "Keep current plan" }).click();
+  await expect(page).toHaveURL("/billing");
   await page.goto("/");
   await page.getByRole("link", { name: "Get lifetime" }).click();
   await expect(page).toHaveURL("/billing");

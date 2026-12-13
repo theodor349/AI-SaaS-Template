@@ -56,6 +56,7 @@
     "next.config.js",
     "proxy.ts",
     "app/layout.tsx",
+    "components/navigation/link.tsx",
     "app/(protected)/layout.tsx",
     "app/ConvexClientProvider.tsx",
     "components/UserProvisioning.tsx",
@@ -163,6 +164,11 @@
       "area": "Connection status",
       "specs": ["connection-status.spec.mts"],
       "paths": ["components/layout/connection-status.*", "components/ConvexReconnectTelemetry.tsx", "lib/convex-reconnect.*", "lib/convex-resume-reconnect.*"]
+    },
+    {
+      "area": "Navigation progress",
+      "specs": ["navigation.spec.mts"],
+      "paths": ["components/navigation/navigation-progress.*", "lib/navigation-progress.ts"]
     },
     {
       "area": "Dialogs and history",

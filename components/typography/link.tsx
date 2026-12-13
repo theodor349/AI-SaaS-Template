@@ -1,23 +1,15 @@
-import { cn, fr } from "@/lib/utils";
-import NextLink, { LinkProps } from "next/link";
+import type { ComponentProps } from "react";
+import { Link as NavigationLink } from "@/components/navigation/link";
+import { cn } from "@/lib/utils";
 
-export const Link = fr<
-  HTMLAnchorElement,
-  Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, keyof LinkProps> &
-    LinkProps & {
-      children?: React.ReactNode;
-    } & React.RefAttributes<HTMLAnchorElement>
->(function Link({ className, children, ...props }, ref) {
+export function Link({ className, ...props }: ComponentProps<typeof NavigationLink>) {
   return (
-    <NextLink
-      ref={ref}
+    <NavigationLink
       className={cn(
         "font-medium text-primary underline underline-offset-4 hover:no-underline cursor-pointer",
         className
       )}
       {...props}
-    >
-      {children}
-    </NextLink>
+    />
   );
-});
+}

@@ -16,6 +16,8 @@ vi.mock("@clerk/nextjs", () => ({
   useClerk: () => ({ signOut: async () => {} }),
 }));
 vi.mock("convex/react", () => import("@/tests/component/fake-convex"));
+// The profile menu prefetches its pages.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch: () => {} }) }));
 
 let dialogs: number;
 

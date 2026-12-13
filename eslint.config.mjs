@@ -16,6 +16,10 @@ const loggingPatterns = [{
   importNames: ["query", "mutation", "action", "internalQuery", "internalMutation", "internalAction", "httpAction"],
   message: "Register functions with the builders in convex/lib/functions.ts so they emit wide events.",
 }];
+const nextLink = {
+  name: "next/link",
+  message: "Import Link from @/components/navigation/link, which shows navigation progress while the next page loads.",
+};
 const convexRuntime = { group: ["next", "next/*", "@/*"], message: "Convex bundles this file, so it cannot depend on the Next.js runtime." };
 
 export default defineConfig([
@@ -59,6 +63,11 @@ export default defineConfig([
   // narrow `files` repeat every restriction that still applies there.
   {
     files: ["**/*.{ts,tsx,mts}"],
+    rules: { "no-restricted-imports": ["error", { paths: [...loggingPaths, nextLink], patterns: loggingPatterns }] },
+  },
+  {
+    // The module that wraps next/link.
+    files: ["components/navigation/link.tsx"],
     rules: { "no-restricted-imports": ["error", { paths: loggingPaths, patterns: loggingPatterns }] },
   },
   {

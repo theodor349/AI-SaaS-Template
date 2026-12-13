@@ -3,16 +3,20 @@
 import { SignInButton, SignUpButton, useAuth } from "@clerk/nextjs";
 import { useConvexAuth } from "convex/react";
 import Image from "next/image";
-import Link from "next/link";
+import { Link } from "@/components/navigation/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, LogIn, UserPlus } from "lucide-react";
 import { appConfig } from "@/app.config";
 import { AUTHENTICATED_DESTINATION } from "@/lib/auth";
+import { NavigationProgress } from "@/components/navigation/navigation-progress";
 import { maintenanceMode } from "@/lib/maintenance";
 import { cn } from "@/lib/utils";
 import { ProfileMenu } from "./profile-menu";
 import styles from "./site-navigation.module.css";
 
+// Signed-in links prefetch their pages, so a click on a slow network needs no request.
+// The pages are static and render no user data. Clerk empties the router cache when
+// someone signs in, so a redirect to sign-in prefetched without a session isn't reused.
 const pages = [
   { href: AUTHENTICATED_DESTINATION, label: "Dashboard", icon: LayoutDashboard },
 ];
@@ -41,7 +45,7 @@ export function SiteNavigation() {
             }
             const active = pathname === href.split(/[?#]/)[0];
             return (
-              <Link key={href} href={href} prefetch={false} aria-label={label}
+              <Link key={href} href={href} aria-label={label}
                 aria-current={active ? "page" : undefined} className={styles.pageLink}>
                 <Icon aria-hidden="true" size={20} />
                 <span className={styles.pageLabel}>{label}</span>
@@ -55,6 +59,7 @@ export function SiteNavigation() {
           {isLoaded && isSignedIn && <ProfileMenu />}
         </div>
       </nav>
+      <NavigationProgress />
     </header>
   );
 }

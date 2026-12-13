@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import NextLink from "next/link";
+import { Link } from "@/components/navigation/link";
 import { AuthBoundary, AuthPending } from "@/components/auth/auth-boundary";
 import { ContentSkeleton, TextSkeleton } from "@/components/loading/content-skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -59,7 +59,7 @@ function BillingControlsContent() {
       <Alert>
         <AlertTitle>Account deletion is being completed</AlertTitle>
         <AlertDescription>
-          <NextLink href="/account">View account status</NextLink>
+          <Link href="/account">View account status</Link>
         </AlertDescription>
       </Alert>
     );
@@ -112,7 +112,7 @@ function BillingControlsContent() {
               <Alert>
                 <AlertTitle>Deletion is scheduled</AlertTitle>
                 <AlertDescription>
-                  Undo deletion in <NextLink href="/account">Account</NextLink> before resuming your subscription.
+                  Undo deletion in <Link href="/account">Account</Link> before resuming your subscription.
                 </AlertDescription>
               </Alert>
             )}
