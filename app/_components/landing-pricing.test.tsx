@@ -47,3 +47,23 @@ test("lifetime users see every plan's price, with lifetime as their current plan
   const purchaseLinks = [...document.querySelectorAll("a")].filter((link) => /^(Choose|Switch to|Get) /.test(link.textContent ?? ""));
   expect(purchaseLinks).toHaveLength(0);
 });
+
+test("monthly subscribers switch to yearly and buy lifetime through billing", () => {
+  setQuery(api.billing.catalog.products, products);
+  setQuery(api.billing.account.status, {
+    readiness: "ready", state: "active", model: "monthly", paidThrough: Date.now() + 86_400_000, lifetimePurchasedAt: null,
+    cancelAtPeriodEnd: false, hasCustomer: true, revision: 1, scheduledChange: null,
+  });
+  render(<LandingPricing />);
+
+  const current = planCard("monthly")?.querySelector("button");
+  expect(current?.textContent).toBe("Current");
+  expect(current?.disabled).toBe(true);
+  // Billing asks to confirm the switch to the plan in ?plan=, and sells lifetime itself.
+  const yearly = planCard("yearly")?.querySelector("a");
+  expect(yearly?.textContent).toBe("Switch to yearly");
+  expect(yearly?.getAttribute("href")).toBe("/billing?plan=yearly");
+  const lifetime = planCard("lifetime")?.querySelector("a");
+  expect(lifetime?.textContent).toBe("Get lifetime");
+  expect(lifetime?.getAttribute("href")).toBe("/billing");
+});
