@@ -3,7 +3,10 @@ import { captureEvidence, expect, openAs, test } from "./fixtures.mjs";
 
 test.skip(!appConfig.billing, "billing is off in app.config.ts");
 
-test("a purchase can be withdrawn after a confirmation step", { tag: "@critical" }, async ({ page, createUser }) => {
+// Confirming schedules the refund, which calls the Polar sandbox for the fixture
+// order. @serial runs it alone, like the tests that open a real checkout, but
+// keeps it in the nightly and pull request runs, which leave those out.
+test("a purchase can be withdrawn after a confirmation step", { tag: ["@critical", "@serial"] }, async ({ page, createUser }) => {
   const user = await createUser({ plan: "monthly" });
   await openAs(page, user, "/billing");
   const card = page.getByLabel("Withdraw from contract", { exact: true });

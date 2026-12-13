@@ -28,7 +28,7 @@ export {
   darwinGroupMembers, descendantProcessGroups, signalProcessGroup, superviseConvex, superviseNext, superviseWorktree, watchConvexPush,
 } from "./bootstrap/processes.mjs";
 
-const usage = `pnpm bootstrap [--local | --tailscale] [--no-polar] [--detach] [--print]
+const usage = `pnpm bootstrap [--local | --tailscale] [--no-polar] [--production-build] [--detach] [--print]
 
 Starts local Convex, Next.js, and Polar sandbox webhook forwarding for this worktree.
 Uses private Tailscale HTTPS URLs when Tailscale is connected with HTTPS certificates,
@@ -38,6 +38,10 @@ and loopback URLs otherwise or when CI is set.
 --tailscale  Require Tailscale HTTPS URLs.
 --no-polar   Start without billing credentials or webhook forwarding. Always
              on when app.config.ts sets billing: false.
+--production-build
+             Serve a production build (next build, then next start) instead of
+             next dev, as CI's E2E runs do. Pages don't compile on their first
+             request, but code changes need a restart to rebuild.
 --detach     Run in the background, detached from this terminal, and return once
              the run has started. On Linux with a systemd user manager it runs
              in its own scope, so ending an agent turn does not stop it. Output
@@ -59,7 +63,7 @@ environment) moves the worktree to another port block when its ports collide.
 Use pnpm bootstrap:status, bootstrap:wait, and bootstrap:stop to control a run.`;
 
 export function parseArguments(argv) {
-  const known = ["--help", "--local", "--tailscale", "--no-polar", "--print", "--detach"];
+  const known = ["--help", "--local", "--tailscale", "--no-polar", "--production-build", "--print", "--detach"];
   for (const arg of argv) {
     if (!known.includes(arg)) throw new Error(`Unknown argument: ${arg}`);
   }
@@ -68,6 +72,7 @@ export function parseArguments(argv) {
     local: argv.includes("--local"),
     tailscale: argv.includes("--tailscale"),
     polar: !argv.includes("--no-polar"),
+    productionBuild: argv.includes("--production-build"),
     print: argv.includes("--print"),
     detach: argv.includes("--detach"),
   };
@@ -208,9 +213,18 @@ function forwardPolarWebhooks({ supervisor, args, tool, say, onServices, onForwa
   });
 }
 
+// The Next.js command that convex dev starts after its first push. A production
+// build writes .next while next dev uses .next/dev, so the two never share output.
+// The build fails the whole stack fast: its nonzero exit ends convex dev.
+export function nextCommand(port, productionBuild) {
+  const next = "./node_modules/.bin/next";
+  const listen = `--hostname 127.0.0.1 --port ${port}`;
+  return productionBuild ? `${next} build && ${next} start ${listen}` : `${next} dev ${listen}`;
+}
+
 // Starts Convex, Next.js, and Polar under the supervisor, then waits until stopped.
 // env is shared with the supervisor; the Polar secret added here reaches later services.
-async function runServices({ root, config, credentials, polar, browserEnv, env, supervisor, controller, log, say, onServices, onForwarding, onReady }) {
+async function runServices({ root, config, credentials, polar, productionBuild, browserEnv, env, supervisor, controller, log, say, onServices, onForwarding, onReady }) {
   const fileEnv = { ...childEnvironment(config, credentials, {}), ...browserEnv };
   const localFile = join(root, ".env.local");
   const stateFile = convexStateFile(root);
@@ -252,7 +266,7 @@ async function runServices({ root, config, credentials, polar, browserEnv, env, 
     const backendEnv = Object.fromEntries(Object.entries(fileEnv).filter(([key]) => backendEnvKeys.includes(key)));
     saveEnvironment(backendEnvFile, backendEnv);
     if (existsSync(stateFile)) saveWatchEnvironment();
-    say(`Worktree: ${config.id}\nApp: ${config.env.APP_URL}\nConvex: ${config.env.NEXT_PUBLIC_CONVEX_URL}\nTarget: local-anonymous (database in this worktree's .convex directory)`);
+    say(`Worktree: ${config.id}\nApp: ${config.env.APP_URL}\nConvex: ${config.env.NEXT_PUBLIC_CONVEX_URL}\nTarget: local-anonymous (database in this worktree's .convex directory)\nNext: ${productionBuild ? "production build (next build, then next start)" : "next dev"}`);
 
     // --local-cloud-port and --local-site-port are hidden CLI flags with no public
     // equivalent; recheck them when upgrading Convex.
@@ -285,7 +299,7 @@ async function runServices({ root, config, credentials, polar, browserEnv, env, 
     // Keep the backend alive while the nested watcher syncs code. This avoids the
     // anonymous CLI's extra dashboard server, whose port cannot be configured.
     // Its shell runs in the worktree root; relative tool paths avoid quoting the root.
-    const watchCommand = `./node_modules/.bin/convex dev --env-file .env.convex-watch.local --start "./node_modules/.bin/next dev --hostname 127.0.0.1 --port ${config.ports.next}"`;
+    const watchCommand = `./node_modules/.bin/convex dev --env-file .env.convex-watch.local --start "${nextCommand(config.ports.next, productionBuild)}"`;
     // Each persistent service is recorded as it starts and again once its children
     // exist, so a supervisor killed during a readiness wait can still be reclaimed.
     supervisor.start(tool("convex"), hostArgs(watchCommand), { persistent: true, onOutput: convexPush.write });
@@ -301,7 +315,9 @@ async function runServices({ root, config, credentials, polar, browserEnv, env, 
       say(`Polar sandbox webhooks: ${config.env.POLAR_WEBHOOK_URL}`);
     }
     // Next starts only after the initial Convex push, so its readiness also proves functions exist.
-    await waitForServer(config.env.APP_URL, controller.signal);
+    // A production build comes first and can take minutes on a busy machine; a failed
+    // build stops convex dev, and so the stack, without waiting this out.
+    await waitForServer(config.env.APP_URL, controller.signal, productionBuild ? 20 * 60_000 : undefined);
     // Push failures from here on happen during development and leave the stack running.
     convexPush.stop();
     if (polar) await supervisor.run(["run", "--env-file", watchEnvFile, "billing/polar:syncCatalog", "{}"], { command: tool("convex") });
@@ -360,7 +376,7 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
   const urls = (env) => ({ app: env.APP_URL, convex: env.NEXT_PUBLIC_CONVEX_URL, site: env.NEXT_PUBLIC_CONVEX_SITE_URL });
   const log = openLog(paths.log);
   const state = createStateRecorder(paths.state, {
-    worktreeId: config.id, root, mode: network.mode, polar: options.polar, ports: config.ports,
+    worktreeId: config.id, root, mode: network.mode, polar: options.polar, productionBuild: options.productionBuild, ports: config.ports,
     urls: urls({ ...config.env, ...remote?.env }), log: paths.log, runId, startedAt, ...scope && { scope }, ...detached && { detached },
   });
   state.update({ status: "starting" });
@@ -430,7 +446,7 @@ export async function bootstrap({ argv = process.argv.slice(2) } = {}) {
     const env = serviceEnvironment(config, credentials, browserEnv, runId, paths.activity);
     const supervisor = createSupervisor({ root, env, controller, log });
     await runServices({
-      root, config, credentials, polar: options.polar, browserEnv, env, supervisor, controller, log, say,
+      root, config, credentials, polar: options.polar, productionBuild: options.productionBuild, browserEnv, env, supervisor, controller, log, say,
       // Recorded so a later bootstrap or bootstrap:stop can reclaim them if this process is killed.
       onServices: (services) => state.update({ services }),
       onForwarding: (polarForwarding) => state.update({ polarForwarding }),

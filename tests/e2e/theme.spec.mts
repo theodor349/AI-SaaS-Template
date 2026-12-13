@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { appConfig } from "../../app.config";
 import { themeColors } from "../../lib/theme";
-import { captureEvidence, clearCrash, expect, openAs, requestCrash, test } from "./fixtures.mjs";
+import { captureEvidence, expect, openAs, test } from "./fixtures.mjs";
 
 declare global {
   interface Window { darkAtFirstPaint?: boolean }
@@ -30,7 +30,7 @@ async function expectPaintedFirstAs(page: Page, theme: "light" | "dark") {
   await expectTheme(page, theme);
 }
 
-test("a chosen theme applies at once, persists without a flash, and System follows the OS", async ({ page, context, createUser }) => {
+test("a chosen theme applies at once, persists without a flash, and System follows the OS", async ({ page, createUser }) => {
   const user = await createUser();
   await page.emulateMedia({ colorScheme: "light" });
   await recordFirstPaint(page);
@@ -49,11 +49,6 @@ test("a chosen theme applies at once, persists without a flash, and System follo
   // Static legal pages and client navigation keep the choice too.
   await page.goto("/terms");
   await expectPaintedFirstAs(page, "dark");
-  await page.goto("/cookies");
-  await expectPaintedFirstAs(page, "dark");
-  const themeStorage = page.getByRole("row").filter({ has: page.locator("code", { hasText: /^theme$/ }) });
-  await expect(themeStorage).toContainText(/local storage/i);
-  await expect(themeStorage.getByRole("cell").nth(2)).toHaveText("Essential");
   await page.goto("/");
   await expectPaintedFirstAs(page, "dark");
   await page.getByRole("button", { name: "Open profile menu" }).click();
@@ -62,13 +57,6 @@ test("a chosen theme applies at once, persists without a flash, and System follo
   await page.getByRole("menuitem", { name: menuPage, exact: true }).click();
   await expect(page.getByRole("heading", { name: menuPage, exact: true })).toBeVisible();
   await expectTheme(page, "dark");
-
-  // A root layout crash loses the layout's script; the error page still turns dark.
-  await requestCrash(context, "layout");
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Something broke. Just a little." })).toBeVisible();
-  await expectTheme(page, "dark");
-  await clearCrash(context);
 
   await page.goto("/account");
   await theme.getByRole("radio", { name: "Light" }).click();

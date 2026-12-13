@@ -1,5 +1,5 @@
 import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
-import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
 import { createPolar } from "@polar-sh/sdk/2026-10";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionReference, OptionalRestArgs } from "convex/server";
@@ -258,38 +258,6 @@ export const billing = {
     await admin.mutation(internal.billing.state.finish, { customerId, version: lease.version, failed: true });
   },
 };
-
-/** The widths every screen supports: a desktop and a phone. */
-const WIDTHS = [1280, 390];
-
-/** Runs `check` at each supported width, as a named step. The page keeps the last width. */
-export async function atWidths(page: Page, check: (width: number) => Promise<void>) {
-  for (const width of WIDTHS) {
-    await test.step(`at ${width}px`, async () => {
-      await page.setViewportSize({ width, height: 900 });
-      await check(width);
-    });
-  }
-}
-
-/**
- * Asserts that each element keeps its place and size, within a pixel, while
- * `change` runs. For a skeleton that must reserve its loaded content's space,
- * or a pending label that must not move its button.
- */
-export async function expectStableLayout(elements: Locator[], change: () => Promise<void>) {
-  const boxes = () => Promise.all(elements.map((element) => element.boundingBox()));
-  const before = await boxes();
-  await change();
-  const after = await boxes();
-  for (const [index, box] of before.entries()) {
-    expect(box, `element ${index + 1} has no box before the change`).not.toBeNull();
-    expect(after[index], `element ${index + 1} has no box after the change`).not.toBeNull();
-    for (const side of ["x", "y", "width", "height"] as const) {
-      expect(after[index]![side], `${side} of element ${index + 1}`).toBeCloseTo(box![side], 0);
-    }
-  }
-}
 
 let textWatches = 0;
 

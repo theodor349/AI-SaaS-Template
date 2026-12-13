@@ -526,10 +526,18 @@ test("push watching ignores failures after it is stopped", async () => {
 
 test("--detach is accepted alongside the network and Polar options", () => {
   assert.deepEqual(bootstrap.parseArguments(["--detach", "--local", "--no-polar"]), {
-    help: false, local: true, tailscale: false, polar: false, print: false, detach: true,
+    help: false, local: true, tailscale: false, polar: false, productionBuild: false, print: false, detach: true,
   });
   assert.equal(bootstrap.parseArguments([]).detach, false);
   assert.throws(() => bootstrap.parseArguments(["--detached"]), /Unknown argument: --detached/);
+});
+
+test("--production-build serves a build with next start instead of next dev", () => {
+  assert.equal(bootstrap.parseArguments(["--production-build"]).productionBuild, true);
+  assert.equal(bootstrap.parseArguments([]).productionBuild, false);
+  assert.equal(bootstrap.nextCommand(10000, false), "./node_modules/.bin/next dev --hostname 127.0.0.1 --port 10000");
+  assert.equal(bootstrap.nextCommand(10000, true),
+    "./node_modules/.bin/next build && ./node_modules/.bin/next start --hostname 127.0.0.1 --port 10000");
 });
 
 const supervisorCommand = { id: "wt-0123456789ab", command: "/usr/bin/node", args: ["/repo/scripts/bootstrap.mjs", "--local"] };

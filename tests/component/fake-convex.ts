@@ -1,3 +1,4 @@
+import type { ConnectionState } from "convex/browser";
 import { getFunctionName, type FunctionArgs, type FunctionReference, type FunctionReturnType } from "convex/server";
 import { useSyncExternalStore } from "react";
 
@@ -17,6 +18,37 @@ const listeners = new Set<() => void>();
 let version = 0;
 
 export const auth = { isLoading: false, isAuthenticated: true, isRefreshing: false };
+
+const liveConnection: ConnectionState = {
+  hasInflightRequests: false,
+  isWebSocketConnected: true,
+  timeOfOldestInflightRequest: null,
+  hasEverConnected: true,
+  connectionCount: 1,
+  connectionRetries: 0,
+  inflightMutations: 0,
+  inflightActions: 0,
+};
+let connection = liveConnection;
+const connectionListeners = new Set<(state: ConnectionState) => void>();
+
+/** Changes the client's WebSocket state and tells its subscribers. Wrap in act() once rendered. */
+export function setConnection(change: Partial<ConnectionState>) {
+  connection = { ...connection, ...change };
+  for (const listener of connectionListeners) listener(connection);
+}
+
+// Stable like the real client, so effects that depend on it don't rerun.
+const client = {
+  url: "https://convex.test",
+  connectionState: () => connection,
+  subscribeToConnectionState(listener: (state: ConnectionState) => void) {
+    connectionListeners.add(listener);
+    return () => {
+      connectionListeners.delete(listener);
+    };
+  },
+};
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -41,6 +73,7 @@ export function resetConvex() {
   queries.clear();
   handlers.clear();
   Object.assign(auth, { isLoading: false, isAuthenticated: true, isRefreshing: false });
+  connection = liveConnection;
 }
 
 export function useQuery<Query extends FunctionReference<"query">>(query: Query, args?: FunctionArgs<Query> | "skip") {
@@ -72,5 +105,5 @@ export function useConvexAuth() {
 }
 
 export function useConvex() {
-  return { url: "https://convex.test" };
+  return client;
 }
