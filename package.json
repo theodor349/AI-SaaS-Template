@@ -37,7 +37,7 @@
     "@clerk/ui": "^1.43.0",
     "@convex-dev/rate-limiter": "^0.4.3",
     "@convex-dev/resend": "^0.2.10",
-    "@polar-sh/sdk": "~1.0.2",
+    "@polar-sh/sdk": "^1.6.0",
     "@sentry/nextjs": "^11.14.0",
     "class-variance-authority": "^0.7.0",
     "cn": "^0.5.2",
