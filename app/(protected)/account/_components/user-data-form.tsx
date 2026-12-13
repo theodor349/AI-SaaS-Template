@@ -2,7 +2,6 @@
 
 import { useQuery } from "convex/react";
 import { useState, type SubmitEvent } from "react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { hasErrorCode } from "@/convex/lib/errors";
 import { AuthBoundary, AuthPending } from "@/components/auth/auth-boundary";
@@ -13,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useMutation } from "@/lib/convex";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ContentSkeleton } from "@/components/loading/content-skeleton";
+import { dismissErrorToast, showErrorToast } from "@/lib/error-toast";
 
 export function UserDataForm() {
   return (
@@ -108,7 +108,7 @@ function UserDataFormContent() {
     };
 
     setIsSaving(true);
-    toast.dismiss("profile-save-error");
+    dismissErrorToast("profile-save");
 
     try {
       await saveProfile(submitted);
@@ -120,10 +120,7 @@ function UserDataFormContent() {
         description = "Use a display name up to 100 characters without control characters.";
       }
 
-      toast.error("Couldn’t save your profile", {
-        description,
-        id: "profile-save-error",
-      });
+      showErrorToast("profile-save", "Couldn’t save your profile", { description });
     } finally {
       setIsSaving(false);
     }
