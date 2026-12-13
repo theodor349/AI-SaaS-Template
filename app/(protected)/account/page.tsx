@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { AccountDeletion } from "./_components/account-deletion";
 import { DataExport } from "./_components/data-export";
 import { ThemePreference } from "./_components/theme-preference";
 import { UserDataForm } from "./_components/user-data-form";
+
+export const metadata: Metadata = { title: "Account" };
 
 export default function AccountPage() {
   return (

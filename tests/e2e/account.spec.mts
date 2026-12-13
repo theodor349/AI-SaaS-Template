@@ -24,6 +24,7 @@ test("unpaid owners edit profiles, request deletion and recover independently", 
     await openAs(target, user, "/account");
     await expect(target.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
     await expect(target.getByRole("button", { name: "Open profile menu" })).toBeVisible();
+    await expect(target).toHaveTitle(`Account — ${appConfig.appName}`);
   }
   const email = page.getByLabel("Email", { exact: true });
   const displayName = page.getByLabel("Display name", { exact: true });
