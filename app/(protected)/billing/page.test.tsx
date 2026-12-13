@@ -2,6 +2,7 @@
 import { act } from "react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { appConfig } from "@/app.config";
 import { Toaster } from "@/components/ui/sonner";
 import { api } from "@/convex/_generated/api";
 import { onCall, resetConvex, setQuery } from "@/tests/component/fake-convex";
@@ -378,4 +379,70 @@ test("a confirmed switch stays settled when Pro later ends", async () => {
   expect(unconfirmedWarning()).toBeNull();
   for (const name of plans) expect(getByRole("button", name)).toHaveProperty("disabled", false);
   expect(operations).toEqual(["yearly"]);
+});
+
+test("a buyer back from checkout sees the payment being confirmed, then Polar asked directly, then support's address", async () => {
+  vi.useFakeTimers();
+  let checks = 0;
+  onCall(api.billing.polar.recover, () => {
+    checks++;
+    return null;
+  });
+  url.params = new URLSearchParams("confirmation=yearly");
+  renderBilling(unpaid);
+
+  expect(document.querySelector("h2")?.textContent).toBe("Confirming your payment");
+  expect(queryByRole("status", /^Waiting for confirmation/)).not.toBeNull();
+  // Nothing invites a second purchase while this one is confirmed.
+  expect(document.querySelector('[aria-label="Paid plans"]')).toBeNull();
+  expect(queryAllByRole("button", /^(Choose|Get) /)).toHaveLength(0);
+
+  // The webhook gets a head start before billing asks Polar itself.
+  await act(async () => vi.advanceTimersByTime(9_999));
+  expect(checks).toBe(0);
+  await act(async () => vi.advanceTimersByTime(1));
+  expect(checks).toBe(1);
+  await act(async () => vi.advanceTimersByTime(20_000));
+  expect(checks).toBe(2);
+  expect(queryByRole("alert", /^Your payment went through/)).toBeNull();
+
+  await act(async () => vi.advanceTimersByTime(30_000));
+  const delayed = queryByRole("alert", /^Your payment went through/);
+  expect(delayed?.querySelector("a")?.getAttribute("href")).toBe(`mailto:${appConfig.supportEmail}`);
+  expect(queryByRole("status", /^Waiting for confirmation/)).toBeNull();
+
+  await act(async () => vi.advanceTimersByTime(600_000));
+  expect(checks).toBe(2);
+});
+
+test("a payment confirmed by the webhook stops billing from asking Polar", async () => {
+  vi.useFakeTimers();
+  let checks = 0;
+  onCall(api.billing.polar.recover, () => {
+    checks++;
+    return null;
+  });
+  url.params = new URLSearchParams("confirmation=lifetime");
+  renderBilling(unpaid);
+
+  publish({ state: "active", model: "lifetime", lifetimePurchasedAt: Date.now(), hasCustomer: true });
+  expect(queryByRole("status", `Payment confirmed. Opening ${appConfig.appName}…`)).not.toBeNull();
+  await act(async () => vi.advanceTimersByTime(120_000));
+  expect(checks).toBe(0);
+  expect(queryByRole("alert", /^Your payment went through/)).toBeNull();
+});
+
+test("a failed check with Polar leaves the buyer waiting for the webhook", async () => {
+  vi.useFakeTimers();
+  onCall(api.billing.polar.recover, () => {
+    throw new Error("Fixture recovery failure");
+  });
+  url.params = new URLSearchParams("confirmation=monthly");
+  renderBilling(unpaid);
+
+  await act(async () => vi.advanceTimersByTime(30_000));
+  expect(queryByRole("status", /^Waiting for confirmation/)).not.toBeNull();
+  expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+  publish({ state: "active", model: "monthly", paidThrough: Date.now() + 20 * 86_400_000, hasCustomer: true });
+  expect(queryByRole("status", `Payment confirmed. Opening ${appConfig.appName}…`)).not.toBeNull();
 });
