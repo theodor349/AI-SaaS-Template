@@ -3,7 +3,6 @@
 import { useQuery } from "convex/react";
 import { AlertCircleIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { billingEnabled } from "@/convex/billing/plans";
 import { hasErrorCode } from "@/convex/lib/errors";
@@ -24,6 +23,7 @@ import { Button, ButtonLabel } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ContentSkeleton, TextSkeleton } from "@/components/loading/content-skeleton";
 import { useMutation } from "@/lib/convex";
+import { dismissErrorToast, showErrorToast } from "@/lib/error-toast";
 
 const deletionDescription = billingEnabled
   ? "Requesting deletion cancels subscription renewal. You have seven days to undo it. At the deadline, paid access ends and your account and application data are deleted. Unused paid time is not automatically refunded."
@@ -93,7 +93,7 @@ function AccountDeletionContent() {
     }
 
     setBusyAction(operation);
-    toast.dismiss("account-deletion-error");
+    dismissErrorToast("account-deletion");
 
     try {
       if (operation === "request") {
@@ -114,10 +114,7 @@ function AccountDeletionContent() {
           ? "Couldn’t request account deletion"
           : "Couldn’t undo account deletion";
 
-      toast.error(title, {
-        description,
-        id: "account-deletion-error",
-      });
+      showErrorToast("account-deletion", title, { description });
     } finally {
       setBusyAction(null);
     }

@@ -115,6 +115,11 @@
       ]
     },
     {
+      "area": "Error toasts",
+      "specs": ["account.spec.mts", "billing.spec.mts", "landing.spec.mts", "notes.spec.mts", "withdrawal.spec.mts"],
+      "paths": ["lib/error-toast.ts"]
+    },
+    {
       "area": "Theme",
       "specs": ["theme.spec.mts"],
       "paths": ["components/theme/**", "lib/theme.ts"]

@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { toast } from "sonner";
+import { showErrorToast } from "@/lib/error-toast";
 import { rateLimitMessage } from "@/lib/rate-limit";
 import { useCheckout } from "../../_components/use-checkout";
-import { useBillingActions } from "./use-billing-actions";
+import { BILLING_REQUEST_ERROR, useBillingActions } from "./use-billing-actions";
 
 const BillingActionsContext = createContext<{
   actions: ReturnType<typeof useBillingActions>;
@@ -13,7 +13,7 @@ const BillingActionsContext = createContext<{
 
 function checkoutFailed(error: unknown) {
   const description = rateLimitMessage(error) ?? "Please try again in a moment.";
-  toast.error("We couldn’t open checkout", { description, id: "billing-request-error" });
+  showErrorToast(BILLING_REQUEST_ERROR, "We couldn’t open checkout", { description });
 }
 
 // Status controls and plan cards share pending state to prevent competing requests.
