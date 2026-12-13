@@ -32,6 +32,7 @@ test("selected plan opens checkout once after authentication; success URL alone 
     // Billing only confirms subscriber plan switches from its URL; it never starts checkout.
     await page.goto("/billing?plan=yearly");
     await expect(page.getByRole("button", { name: "Choose yearly" })).toBeEnabled();
+    await expect(page).toHaveTitle(`Billing — ${appConfig.appName}`);
     expect(checkoutModels).toEqual(["yearly"]);
   });
 
