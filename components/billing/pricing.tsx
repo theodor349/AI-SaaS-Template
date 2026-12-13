@@ -1,6 +1,6 @@
 "use client";
 
-import NextLink from "next/link";
+import { Link } from "@/components/navigation/link";
 import { useId } from "react";
 import { useAuth } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
@@ -185,5 +185,5 @@ function PlanAction({ model, signUp, currentPlan, scheduledPlan, renewalOff, dis
   let destination = `/checkout?plan=${model}`;
   if (currentPlan) destination = model === "lifetime" || model === currentPlan ? "/billing" : `/billing?plan=${model}`;
   const href = signUp ? `${SIGN_UP_PATH}?redirect_url=${encodeURIComponent(destination)}` : destination;
-  return <Button asChild><NextLink href={href} prefetch={false}>{label}</NextLink></Button>;
+  return <Button asChild><Link href={href} prefetch={false}>{label}</Link></Button>;
 }

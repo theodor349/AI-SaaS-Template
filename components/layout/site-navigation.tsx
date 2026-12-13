@@ -3,11 +3,12 @@
 import { SignInButton, SignUpButton, useAuth } from "@clerk/nextjs";
 import { useConvexAuth } from "convex/react";
 import Image from "next/image";
-import Link from "next/link";
+import { Link } from "@/components/navigation/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, LogIn, UserPlus } from "lucide-react";
 import { appConfig } from "@/app.config";
 import { AUTHENTICATED_DESTINATION } from "@/lib/auth";
+import { NavigationProgress } from "@/components/navigation/navigation-progress";
 import { maintenanceMode } from "@/lib/maintenance";
 import { cn } from "@/lib/utils";
 import { ProfileMenu } from "./profile-menu";
@@ -55,6 +56,7 @@ export function SiteNavigation() {
           {isLoaded && isSignedIn && <ProfileMenu />}
         </div>
       </nav>
+      <NavigationProgress />
     </header>
   );
 }

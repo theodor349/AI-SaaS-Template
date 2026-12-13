@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/navigation/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";

@@ -1,0 +1,33 @@
+/* Drawn over the navigation bar's border on the page side: the bottom edge on desktop,
+   the top edge on mobile, where the bar sits at the bottom (site-navigation.module.css).
+   The line waits 100ms, so fast navigations show nothing, then slows as it fills. It
+   stops at 90% and stays still until the page arrives, so nothing repaints while a slow
+   page loads. */
+.line {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+  pointer-events: none;
+  animation: fill 8s cubic-bezier(0.1, 0.7, 0.3, 1) 100ms both;
+}
+
+@keyframes fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.9); }
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line { animation: appear 1ms 100ms both; }
+}
+
+@media (max-width: 767px) {
+  .line { top: -1px; bottom: auto; }
+}

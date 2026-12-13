@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@clerk/nextjs";
-import Link from "next/link";
+import { Link } from "@/components/navigation/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AUTHENTICATED_DESTINATION } from "@/lib/auth";

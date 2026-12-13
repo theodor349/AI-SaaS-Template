@@ -116,3 +116,24 @@ test("failed Convex authentication keeps Dashboard reachable without exposing pr
   await expect(recovery).toBeVisible();
   await expect(page.getByRole("heading", { name: "Notes", exact: true })).toHaveCount(0);
 });
+
+test("a link shows progress on the navigation bar until a slow page arrives", async ({ page }) => {
+  // Holds the router's requests for the privacy page, as a slow network would.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route((url) => url.pathname === "/privacy", async (route) => {
+    if (route.request().headers()["rsc"] === "1") await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await appReady(page);
+  const progress = page.getByRole("progressbar", { name: "Loading page" });
+
+  await page.getByRole("navigation", { name: "Legal" }).getByRole("link", { name: "Privacy" }).click();
+  await expect(progress).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Privacy Policy");
+
+  release();
+  await expect(page.getByRole("heading", { name: "Privacy Policy", exact: true })).toBeVisible();
+  await expect(progress).toHaveCount(0);
+});

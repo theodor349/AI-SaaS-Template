@@ -3,7 +3,7 @@
 import { useClerk, useUser } from "@clerk/nextjs";
 import { useConvexAuth, useQuery } from "convex/react";
 import { useRef, useState } from "react";
-import Link from "next/link";
+import { Link } from "@/components/navigation/link";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
 import { Cookie, CreditCard, Download, FileText, LogOut, Settings, Shield, SlidersHorizontal, UserRound } from "lucide-react";
 import { DropdownMenu, DropdownMenuPortal, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
