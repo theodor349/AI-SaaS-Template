@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils";
 import { ProfileMenu } from "./profile-menu";
 import styles from "./site-navigation.module.css";
 
+// Signed-in links prefetch their pages, so a click on a slow network needs no request.
+// The pages are static and render no user data. Clerk empties the router cache when
+// someone signs in, so a redirect to sign-in prefetched without a session isn't reused.
 const pages = [
   { href: AUTHENTICATED_DESTINATION, label: "Dashboard", icon: LayoutDashboard },
 ];
@@ -42,7 +45,7 @@ export function SiteNavigation() {
             }
             const active = pathname === href.split(/[?#]/)[0];
             return (
-              <Link key={href} href={href} prefetch={false} aria-label={label}
+              <Link key={href} href={href} aria-label={label}
                 aria-current={active ? "page" : undefined} className={styles.pageLink}>
                 <Icon aria-hidden="true" size={20} />
                 <span className={styles.pageLabel}>{label}</span>
