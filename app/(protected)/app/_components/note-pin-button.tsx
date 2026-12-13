@@ -2,11 +2,11 @@
 
 import { PinIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Doc } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { useMutation } from "@/lib/convex";
+import { dismissErrorToast, showErrorToast } from "@/lib/error-toast";
 import { useFlag } from "@/lib/feature-flags";
 
 // Behind the notePinning flag, which the template ships turned off. The
@@ -20,13 +20,12 @@ export function NotePinButton({ note }: { note: Doc<"notes"> }) {
 
   async function toggle() {
     setIsSaving(true);
-    toast.dismiss(`note-pin-${note._id}`);
+    dismissErrorToast(`note-pin-${note._id}`);
     try {
       await setPinned({ noteId: note._id, pinned: !note.pinned });
     } catch {
-      toast.error(note.pinned ? "Couldn’t unpin the note" : "Couldn’t pin the note", {
+      showErrorToast(`note-pin-${note._id}`, note.pinned ? "Couldn’t unpin the note" : "Couldn’t pin the note", {
         description: "Try again in a moment.",
-        id: `note-pin-${note._id}`,
       });
     } finally {
       setIsSaving(false);

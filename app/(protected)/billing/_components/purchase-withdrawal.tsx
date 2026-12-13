@@ -3,7 +3,6 @@
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import { appConfig } from "@/app.config";
 import { AuthBoundary } from "@/components/auth/auth-boundary";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -23,6 +22,7 @@ import { api } from "@/convex/_generated/api";
 import { planLabels } from "@/convex/billing/plans";
 import { hasErrorCode } from "@/convex/lib/errors";
 import { useMutation } from "@/lib/convex";
+import { dismissErrorToast, showErrorToast } from "@/lib/error-toast";
 
 type Purchase = FunctionReturnType<typeof api.billing.withdrawals.purchases>[number];
 
@@ -81,14 +81,14 @@ function PurchaseWithdrawalContent() {
     const { orderId } = selected;
     setSelected(null);
     setPendingOrderId(orderId);
-    toast.dismiss("withdrawal-error");
+    dismissErrorToast("withdrawal");
     try {
       await request({ orderId });
     } catch (error) {
       const description = hasErrorCode(error, "WITHDRAWAL_PERIOD_ENDED")
         ? "The 14-day withdrawal period for this purchase has ended."
         : `Please try again, or email ${appConfig.supportEmail}.`;
-      toast.error("We couldn’t receive your withdrawal", { description, id: "withdrawal-error" });
+      showErrorToast("withdrawal", "We couldn’t receive your withdrawal", { description });
     } finally {
       setPendingOrderId(null);
     }

@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
 import { AuthBoundary, AuthPending } from "@/components/auth/auth-boundary";
 import { Pricing, PricingSkeleton } from "@/components/billing/pricing";
 import { useBillingAccount } from "@/components/billing/use-billing-account";
 import { isRecurringModel, type RecurringModel } from "@/convex/billing/plans";
+import { dismissErrorToast } from "@/lib/error-toast";
 import type { CheckoutPlan } from "../../_components/use-checkout";
 import { useBillingRequests } from "./billing-actions-provider";
 import { PlanSwitchConfirmation } from "./plan-switch-confirmation";
+import { BILLING_REQUEST_ERROR } from "./use-billing-actions";
 
 export function BillingPlans() {
   return (
@@ -72,7 +73,7 @@ function BillingPlansContent() {
       setSwitchPlan(model);
       return;
     }
-    toast.dismiss("billing-request-error");
+    dismissErrorToast(BILLING_REQUEST_ERROR);
     void checkout.start(model);
   }
 

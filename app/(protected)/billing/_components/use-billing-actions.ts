@@ -3,11 +3,14 @@
 import { useConvexAuth, useQuery } from "convex/react";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import { hasErrorCode } from "@/convex/lib/errors";
 import { useAction } from "@/lib/convex";
+import { dismissErrorToast, showErrorToast } from "@/lib/error-toast";
 import { rateLimitMessage } from "@/lib/rate-limit";
+
+// The error toast key shared by the billing page's plan changes, portal, and checkout.
+export const BILLING_REQUEST_ERROR = "billing-request";
 
 type SubscriptionOperation = FunctionArgs<typeof api.billing.polar.changeSubscription>["operation"];
 type BillingAction = SubscriptionOperation | "portal";
@@ -85,7 +88,7 @@ export function useBillingActions() {
 
     requestInFlight.current = true;
     setBusyAction(action);
-    toast.dismiss("billing-request-error");
+    dismissErrorToast(BILLING_REQUEST_ERROR);
 
     if (isChange && status) {
       setTimedOut(false);
@@ -104,11 +107,10 @@ export function useBillingActions() {
       }
     } catch (error) {
       const needsReactivation = hasErrorCode(error, "SUBSCRIPTION_REACTIVATION_REQUIRED");
-      toast.error("We couldn’t complete the billing request", {
+      showErrorToast(BILLING_REQUEST_ERROR, "We couldn’t complete the billing request", {
         description: needsReactivation
           ? "Reactivate your subscription before switching plans."
           : rateLimitMessage(error) ?? "Please try again or use the customer portal.",
-        id: "billing-request-error",
       });
 
       if (isChange) {
