@@ -40,6 +40,7 @@ const unpaid: Status = {
 const checkoutUrl = "https://polar.test/stale-checkout";
 let navigate: ReturnType<typeof vi.fn<Location["assign"]>>;
 let checkouts: Array<PromiseWithResolvers<string>>;
+let checkoutModels: string[];
 
 beforeEach(() => {
   resetConvex();
@@ -49,7 +50,9 @@ beforeEach(() => {
   search.set("/checkout?plan=monthly");
   vi.spyOn(window.history, "replaceState").mockImplementation((_state, _unused, url) => search.set(String(url)));
   checkouts = [];
-  onCall(api.billing.polar.checkout, () => {
+  checkoutModels = [];
+  onCall(api.billing.polar.checkout, ({ model }) => {
+    checkoutModels.push(model);
     const checkout = Promise.withResolvers<string>();
     checkouts.push(checkout);
     return checkout.promise;
@@ -80,6 +83,27 @@ test("an unknown plan returns to the plans without starting checkout", () => {
   render(<PaymentRedirect />);
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/#pricing");
   expect(checkouts).toHaveLength(0);
+});
+
+const monthlySubscriber: Status = {
+  ...unpaid, state: "active", model: "monthly", paidThrough: Date.now() + 86_400_000, hasCustomer: true, revision: 1,
+};
+
+// A second subscription would bill twice, so billing confirms the switch instead.
+test("a subscriber choosing another recurring plan goes to billing without starting checkout", () => {
+  setQuery(api.billing.account.status, monthlySubscriber);
+  search.set("/checkout?plan=yearly");
+  render(<PaymentRedirect />);
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/billing?plan=yearly");
+  expect(checkoutModels).toEqual([]);
+});
+
+test("a subscriber choosing lifetime starts its checkout", () => {
+  setQuery(api.billing.account.status, monthlySubscriber);
+  search.set("/checkout?plan=lifetime");
+  render(<PaymentRedirect />);
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(checkoutModels).toEqual(["lifetime"]);
 });
 
 async function deliverCheckout() {

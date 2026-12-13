@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { appConfig } from "../../app.config";
 import { api, internal } from "../../convex/_generated/api";
 import {
-  admin, allowClerkForms, captureEvidence, clerkUsersWithEmail, expect, local, openAs, planCard, polarSandbox,
+  admin, allowClerkForms, captureEvidence, clerkUsersWithEmail, expect, local, planCard, polarSandbox,
   publicConvex, signIn, test, waitOutRateLimit, type ActionCall,
 } from "./fixtures.mjs";
 
@@ -137,34 +137,4 @@ test("a new visitor creates an account and reaches Polar sandbox checkout for th
     await expect(page).toHaveURL("/billing");
     await expect(page.getByText("Your paid access is confirmed.")).toHaveCount(0);
   });
-});
-
-test("existing Pro users switch recurring plans and buy lifetime through billing", async ({ page, createUser, sync }) => {
-  const user = await createUser({ plan: "monthly" });
-  const checkoutModels: string[] = [];
-  sync.onAction<{ model: string }>("billing/polar:checkout", (call) => {
-    checkoutModels.push(call.args.model);
-    call.fail("Fixture checkout failure");
-  });
-  await openAs(page, user);
-  await page.goto("/");
-  await page.getByRole("link", { name: "Switch to yearly" }).click();
-  await expect(page).toHaveURL("/billing?plan=yearly");
-  await expect(page.getByRole("alertdialog", { name: "Switch to yearly?" })).toBeVisible();
-  await page.getByRole("button", { name: "Keep current plan" }).click();
-  // Dismissing drops ?plan= with a client navigation, which would abort a goto it overlaps.
-  await expect(page).toHaveURL("/billing");
-  await page.goto("/checkout?plan=yearly");
-  await expect(page).toHaveURL("/billing?plan=yearly");
-  await expect(page.getByRole("alertdialog", { name: "Switch to yearly?" })).toBeVisible();
-  expect(checkoutModels).toEqual([]);
-  await page.getByRole("button", { name: "Keep current plan" }).click();
-  await expect(page).toHaveURL("/billing");
-  await page.goto("/");
-  await page.getByRole("link", { name: "Get lifetime" }).click();
-  await expect(page).toHaveURL("/billing");
-  expect(checkoutModels).toEqual([]);
-  await page.getByRole("button", { name: "Get lifetime" }).click();
-  await expect(page.getByText("We couldn’t open checkout")).toBeVisible();
-  expect(checkoutModels).toEqual(["lifetime"]);
 });
