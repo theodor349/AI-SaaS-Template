@@ -1,8 +1,8 @@
 ---
 title: Terms of Service
 description: The terms for using {{#if BILLING}}and buying {{/if}}{{APP_NAME}}, provided by {{COMPANY_NAME}}.
-version: 1
-effective: 2026-10-21
+version: 2
+effective: 2026-12-13
 numbered: true
 ---
 
@@ -51,7 +51,7 @@ What you create in {{APP_NAME}} stays yours. You let us store and process it onl
 ## Availability and changes to the service
 
 {{#if BILLING}}
-We work to keep {{APP_NAME}} available and secure, but it can be unavailable during maintenance or because of problems outside our control. We may improve or change features. If a change significantly reduces what you've paid for, or we close {{APP_NAME}}, we'll tell you at least 30 days in advance and refund the prepaid subscription time you can't use.
+We work to keep {{APP_NAME}} available and secure, but it can be unavailable during maintenance or because of problems outside our control. We may improve or change features. If a change significantly reduces what you've paid for, or we close {{APP_NAME}}, we'll tell you at least 30 days in advance, so you have time to download your data. If you have a subscription, we'll also refund the prepaid subscription time that falls after the change or the closure. The lifetime plan pays for access for as long as we offer {{APP_NAME}}, so we don't refund it when we close {{APP_NAME}}.
 {{/if}}
 {{#unless BILLING}}
 We work to keep {{APP_NAME}} available and secure, but it can be unavailable during maintenance or because of problems outside our control. We may improve or change features. If we close {{APP_NAME}}, we'll tell you at least 30 days in advance, so you have time to download your data.
