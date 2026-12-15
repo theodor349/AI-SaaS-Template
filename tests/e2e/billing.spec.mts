@@ -89,6 +89,27 @@ test("expiry removes paid pages reactively while billing and account controls re
   await expect(page.getByRole("button", { name: "Open profile menu" })).toBeVisible();
 });
 
+test("an app start after the plan ended elsewhere opens billing, though this browser remembered paid access", async ({ page, createUser, sync }) => {
+  const user = await createUser({ plan: "monthly" });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openAs(page, user, "/app");
+  await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
+  // The plan ends while the app is closed, as after a refund, so this browser still
+  // remembers paid access. The paid queries answer before the account status here.
+  await page.goto("/account");
+  await billing.publish(user, { plan: "monthly", status: "ended" });
+  sync.holdResponses("billing/account:status");
+  await page.goto("/app");
+  await expect(page).toHaveURL("/billing");
+  sync.releaseResponses();
+  await expect(page.getByRole("heading", { name: "Restore Pro access" })).toBeVisible();
+  await expect(page.getByText("We couldn’t load your account")).toHaveCount(0);
+  // The next start waits for the check instead of showing the app.
+  expect(await page.evaluate(() => localStorage.getItem("paid-access"))).toBeNull();
+  expect(errors).toEqual([]);
+});
+
 test("sandbox checkout and recovery work when another customer uses the sign-in email", { tag: ["@critical", "@polar"] }, async ({ page, createUser, sync, cleanup }) => {
   const user = await createUser();
   const polar = polarSandbox();

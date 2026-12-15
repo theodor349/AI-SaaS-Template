@@ -1,5 +1,6 @@
 import { appConfig } from "@/app.config";
 import { sentryConsentService } from "@/lib/sentry/consent-service";
+import { PAID_ACCESS_STORAGE_KEY } from "@/lib/billing/paid-access-memory";
 import { INSTALL_OFFER_STORAGE_KEY } from "@/lib/pwa/install-offer";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { CONSENT_COOKIE } from "./cookie";
@@ -38,6 +39,17 @@ const installedApp = defineConsentService({
   ],
 });
 
+// components/billing/paid-boundary.tsx, which the app uses only while it sells plans.
+const paidAccess = defineConsentService({
+  id: "paid-access",
+  category: "essential",
+  name: appConfig.appName,
+  purpose: "Opens the app without waiting for a plan check.",
+  storage: [
+    { name: PAID_ACCESS_STORAGE_KEY, type: "localStorage", purpose: "Remembers which account last had a paid plan in this browser, and until when. The server still checks the plan on every request.", duration: "Until the app finds the plan has ended, or you clear site data" },
+  ],
+});
+
 const clerk = defineConsentService({
   id: "clerk",
   category: "essential",
@@ -52,4 +64,4 @@ const clerk = defineConsentService({
 
 // Every service that may store data in the browser. The preferences dialog, the
 // cookie table on /cookies, and the service runner are all generated from this list.
-export const consentServices = [consentChoice, themeChoice, installedApp, clerk, sentryConsentService];
+export const consentServices = [consentChoice, themeChoice, installedApp, ...(appConfig.billing ? [paidAccess] : []), clerk, sentryConsentService];

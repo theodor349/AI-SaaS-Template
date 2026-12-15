@@ -134,7 +134,7 @@ test("separate users provision on first sign-in and account switching never keep
   });
 });
 
-test("no protected query runs before Convex accepts the session, at sign-in or after a reload", async ({ page, createUser, sync }) => {
+test("no protected query goes out before the session's Convex token, at sign-in or after a reload", async ({ page, createUser, sync }) => {
   const user = await createUser(paid);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -178,18 +178,26 @@ test("no protected query runs before Convex accepts the session, at sign-in or a
     expect(sync.hasSubscribed("billing/account:application")).toBe(true);
   });
 
-  await test.step("a restored session waits for Convex without signed-out UI or redirects", async () => {
-    sync.holdAuthentication();
-    // The first load subscribed to the protected query; the reload must not until it is authenticated.
+  await test.step("a restored session shows the page while Convex waits for the token, without signed-out UI or redirects", async () => {
+    // Clerk fetches a new Convex token after a reload, and Convex holds every request until
+    // it has one. This browser remembers that the user has paid access, so the page shows
+    // its skeletons meanwhile and subscribes to nothing protected.
+    let releaseToken = () => {};
+    const tokenReleased = new Promise<void>((resolve) => { releaseToken = resolve; });
+    await page.route((url) => url.pathname.endsWith("/tokens/convex"), async (route) => {
+      await tokenReleased;
+      await route.fallback();
+    });
     sync.forgetSubscriptions();
     await page.reload();
     await appReady(page);
-    await expect(page.getByRole("status").filter({ hasText: "Connecting your account…" })).toHaveText("Connecting your account…");
+    await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: /Connecting your account…|Loading your account…/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0);
     await expect(page.getByText(`Welcome ${user.name}!`, { exact: true })).toHaveCount(0);
     expect(page.url()).toBe(`${appUrl}${authenticatedDestination}`);
     expect(sync.hasSubscribed("billing/account:application")).toBe(false);
-    sync.releaseAuthentication();
+    releaseToken();
     await expect(page.getByText(`Welcome ${user.name}!`, { exact: true })).toBeVisible();
     expect(sync.hasSubscribed("billing/account:application")).toBe(true);
   });
