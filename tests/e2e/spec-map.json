@@ -39,7 +39,8 @@
     "app/manifest.ts",
     "app/pwa/**",
     "lib/pwa/assets.ts",
-    "lib/pwa/screenshots.ts"
+    "lib/pwa/screenshots.ts",
+    "public/install-screenshots/**"
   ],
   "fullSuite": [
     "package.json",
