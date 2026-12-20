@@ -56,7 +56,7 @@ An E2E test proves a flow through the real stack: sign-in, Convex, billing state
 
 ## Run it
 
-- `pnpm test:e2e <spec>` runs one spec against this worktree's stack, with its `@polar` tests. `pnpm test:e2e:affected` runs what your change needs.
+- `pnpm test:e2e <spec>` runs one spec against this worktree's stack, with its `@polar` tests. The PR's `run-e2e` CI run covers the rest of the `pnpm test:e2e:affected` selection, so don't run the whole selection locally.
 - Only one run should use the Polar sandbox at a time. Before a run that includes `@polar` tests, check `gh run list --workflow e2e.yml` and wait for a run in progress to finish.
 - Before a new or rewritten test merges, run it five times with `pnpm test:e2e <spec> -g "<title>" --repeat-each 5`. Every repeat creates its users again on the shared Clerk instance, so repeat single tests and never the suite.
 - A failed test prints the path it was on, the browser's errors and the page's accessibility tree, with emails and credentials removed. Traces and screenshots stay off because they hold session tokens. Read that output before rerunning.
