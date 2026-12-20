@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { captureNames, captureOptions, evidenceDirectory } from "./capture.mjs";
+import { captureNames, captureOptions, evidenceDirectory, loadSteps } from "./capture.mjs";
 import { findClerkTestUser } from "./clerk-test-user.mjs";
 
 test("capture options reject ambiguous or unsafe requests", () => {
   assert.deepEqual(captureOptions(["/billing", "/", "--label", "after", "--plan", "yearly", "--video", "2.5"]), {
     paths: ["/billing", "/"], label: "after", plan: "yearly", user: null, signedOut: false, out: null, waitFor: null, videoSeconds: 2.5,
-    colorScheme: "light",
+    colorScheme: "light", steps: null, viewportOnly: false,
   });
   assert.equal(captureOptions(["/", "--color-scheme", "dark"]).colorScheme, "dark");
   assert.throws(() => captureOptions(["/", "--color-scheme", "sepia"]), /--color-scheme/);
@@ -20,6 +20,40 @@ test("capture options reject ambiguous or unsafe requests", () => {
   for (const label of ["../escape", "a/b", ".hidden", ""]) assert.throws(() => captureOptions(["/", "--label", label]), /--label/);
   for (const seconds of ["0", "-1", "61", "soon"]) assert.throws(() => captureOptions(["/", "--video", seconds]), /--video/);
   assert.throws(() => captureOptions(["/", "--unknown"]), /Unknown option/);
+});
+
+test("capture takes a steps file and viewport-sized shots on request", () => {
+  const options = captureOptions(["/", "--steps", "open-menu.mjs", "--viewport"]);
+  assert.equal(options.steps, join(process.cwd(), "open-menu.mjs"));
+  assert.equal(options.viewportOnly, true);
+  assert.throws(() => captureOptions(["/", "--steps", ""]), /--steps needs/);
+  assert.throws(() => captureOptions(["/", "--steps"]), /argument missing/);
+});
+
+test("a steps file must exist and export a function, and its failures name the page", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "capture-steps-"));
+  const file = (name, source) => {
+    const path = join(dir, name);
+    writeFileSync(path, source);
+    return path;
+  };
+  try {
+    await assert.rejects(loadSteps(join(dir, "missing.mjs")), /does not exist/);
+    await assert.rejects(loadSteps(dir), /is not a file/);
+    await assert.rejects(loadSteps(file("broken.mjs", "export default async (page) => {")), /failed to load/);
+    await assert.rejects(loadSteps(file("named.mjs", "export const steps = async () => {};")), /must have a default export/);
+    await assert.rejects(loadSteps(file("object.mjs", "export default { click: true };")), /must have a default export/);
+
+    const steps = await loadSteps(file("record.mjs", "export default async (page, at) => { page.calls.push(at); };"));
+    const page = { calls: [] };
+    await steps(page, { path: "/billing", viewport: "mobile" });
+    assert.deepEqual(page.calls, [{ path: "/billing", viewport: "mobile" }]);
+
+    const failing = await loadSteps(file("throws.mjs", "export default async () => { throw new Error('no menu button'); };"));
+    await assert.rejects(failing({}, { path: "/account", viewport: "desktop" }), /--steps failed on \/account \(desktop\): no menu button/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("evidence defaults outside the checkout and refuses directories inside it", () => {

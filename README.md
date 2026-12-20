@@ -130,7 +130,7 @@ Bootstrap and the E2E and integration test commands wait while the machine is bu
 | Command | What it does |
 | --- | --- |
 | `pnpm inspect` | Opens the running worktree in a browser for manual inspection. |
-| `pnpm capture <path...>` | Takes desktop and mobile screenshots of pages, and a video with `--video <seconds>`, as evidence for a pull request. It saves them outside the checkout. |
+| `pnpm capture <path...>` | Takes desktop and mobile screenshots of pages, and a video with `--video <seconds>`, as evidence for a pull request, and saves them outside the checkout. `--steps <file.mjs>` runs a function on the page before each shot, such as opening a menu, and `--viewport` limits shots to the screen size. |
 | `pnpm review-link` | Prints a single-use, signed-in link to the running worktree for a reviewer. |
 | `pnpm clerk:sweep` | Deletes this worktree's leftover Clerk test users. Takes `--dry-run` and `--all-worktrees`. |
 | `pnpm pr:gate [PR]` | Summarizes what still blocks a pull request from merging: checks, mergeability, whether it contains `main`, and open review threads. `--wait` blocks until the verdict is no longer waiting. |
