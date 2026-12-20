@@ -74,6 +74,14 @@ This template provides shared architecture, UI patterns, and an agent-friendly d
 - Conventional commit titles, plain language: `fix(web): correctly handle Polar subscription events`.
 - Body: the problem in a sentence or two, then how you fixed it. End with the model and harness that did the work.
 - UI changes need before/after images. Motion or timing needs a short video. Capture them with `pnpm capture <path…> --label before|after [--video <seconds>]` and attach them with `gh pr create|edit|comment --attach` (gh 2.99.0+).
+- When a shot needs a state that loading the path doesn't give, such as an open menu, a filled form or a request held back with `page.route`, pass `pnpm capture` a steps file with `--steps <file.mjs>` instead of writing your own Playwright script. Keep the file in the scratch directory. Its default export gets the Playwright page and `{ path, viewport }`, and runs after each path loads and before its shot. Add `--viewport` for shots the size of the screen instead of the whole page.
+
+  ```js
+  export default async (page) => {
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("menu").waitFor();
+  };
+  ```
 - Captures show synthetic data. Seed invented users and content, and never capture production, real users' data, or a cloud deployment that holds a copy of either. Take only the shots a reviewer needs to judge the change.
 - Upload PR evidence to GitHub. Never commit PR-only screenshots or assets such as `.github/pr-assets/`.
 - One request is one PR. Split it only when the maintainer asks.

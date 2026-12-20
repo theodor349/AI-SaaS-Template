@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { appLocation, checkoutRoots, deferInterrupts, isInside, parsePlan, parseTestUserEmail, shellQuote } from "./agent-cli.mjs";
 
-const usage = "Usage: pnpm capture <path...> [--label before|after|<name>] [--plan monthly|yearly|lifetime] [--user <name>+clerk_test@<domain>] [--signed-out] [--out <dir>] [--wait-for <text>] [--video <seconds>] [--color-scheme light|dark]";
+const usage = "Usage: pnpm capture <path...> [--label before|after|<name>] [--plan monthly|yearly|lifetime] [--user <name>+clerk_test@<domain>] [--signed-out] [--out <dir>] [--wait-for <text>] [--video <seconds>] [--color-scheme light|dark] [--steps <file.mjs>] [--viewport]";
 
 export const VIEWPORTS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
@@ -16,7 +16,7 @@ export function captureOptions(argv) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
     label: { type: "string", default: "capture" }, plan: { type: "string" }, user: { type: "string" }, "signed-out": { type: "boolean", default: false },
     out: { type: "string" }, "wait-for": { type: "string" }, video: { type: "string" }, "color-scheme": { type: "string", default: "light" },
-    help: { type: "boolean" },
+    steps: { type: "string" }, viewport: { type: "boolean", default: false }, help: { type: "boolean" },
   } });
   if (values.help) return { help: true };
   if (!positionals.length) throw new Error(usage);
@@ -33,8 +33,39 @@ export function captureOptions(argv) {
   if (values["wait-for"] === "") throw new Error("--wait-for needs visible text.");
   const colorScheme = values["color-scheme"];
   if (colorScheme !== "light" && colorScheme !== "dark") throw new Error("--color-scheme must be light or dark.");
+  if (values.steps === "") throw new Error("--steps needs the path of a .mjs file.");
   return { paths: positionals, label: values.label, plan, user, signedOut: values["signed-out"], out: values.out ?? null,
-    waitFor: values["wait-for"] ?? null, videoSeconds, colorScheme };
+    waitFor: values["wait-for"] ?? null, videoSeconds, colorScheme, steps: values.steps ? resolve(values.steps) : null,
+    viewportOnly: values.viewport };
+}
+
+// Loads a --steps file whose default export is `async (page, { path, viewport }) => {}`. The returned
+// function names the path and viewport when the steps throw, so a failed capture says where it broke.
+export async function loadSteps(file) {
+  let stats;
+  try {
+    stats = statSync(file);
+  } catch {
+    throw new Error(`--steps file ${file} does not exist.`);
+  }
+  if (!stats.isFile()) throw new Error(`--steps ${file} is not a file.`);
+  let loaded;
+  try {
+    loaded = await import(pathToFileURL(file).href);
+  } catch (error) {
+    throw new Error(`--steps file ${file} failed to load: ${error.message}`);
+  }
+  const steps = loaded.default;
+  if (typeof steps !== "function") {
+    throw new Error(`--steps file ${file} must have a default export like \`export default async (page) => {}\`.`);
+  }
+  return async (page, at) => {
+    try {
+      await steps(page, at);
+    } catch (error) {
+      throw new Error(`--steps failed on ${at.path} (${at.viewport}): ${error.message}`);
+    }
+  };
 }
 
 // PR evidence must never land in a checkout where it could be committed.
@@ -87,12 +118,14 @@ async function screenshotWholePage(page, viewport, file) {
 async function main() {
   const options = captureOptions(process.argv.slice(2));
   if (options.help) {
-    console.log(`${usage}\n\nCaptures full-page desktop (1440x900) and mobile (390x844 @2x) screenshots for PR evidence.\nSigns in a temporary Clerk test user unless --signed-out or --user, and removes it afterwards.\n--label     Output folder name (default capture).\n--plan      Seed deterministic paid access before capturing. With --user, the access stays on that user.\n--user      Sign in this existing +clerk_test user of the Clerk development instance instead, and keep it.\n--out       Output directory outside the checkout (default <tmp>/pr-evidence/<worktree>/<label>).\n--wait-for  Text that must be visible before each capture.\n--video     Also record a desktop video of each path for this many seconds.\n--color-scheme  The OS theme to emulate, which the app's default System theme follows (default light).`);
+    console.log(`${usage}\n\nCaptures full-page desktop (1440x900) and mobile (390x844 @2x) screenshots for PR evidence.\nSigns in a temporary Clerk test user unless --signed-out or --user, and removes it afterwards.\n--label     Output folder name (default capture).\n--plan      Seed deterministic paid access before capturing. With --user, the access stays on that user.\n--user      Sign in this existing +clerk_test user of the Clerk development instance instead, and keep it.\n--out       Output directory outside the checkout (default <tmp>/pr-evidence/<worktree>/<label>).\n--wait-for  Text that must be visible before each capture.\n--video     Also record a desktop video of each path for this many seconds.\n--color-scheme  The OS theme to emulate, which the app's default System theme follows (default light).\n--steps     A .mjs file whose default export, async (page, { path, viewport }) => {}, runs after each page loads and before\n            its screenshot, and before a --video's seconds start. Use it to open a menu, fill a form, or hold back a request.\n--viewport  Capture only the viewport instead of the full page.`);
     return;
   }
   const [{ chromium }, { clerk, clerkSetup, setupClerkTestingToken }, { createClerkTestUser, findClerkTestUser }, { resolveLocalTestConfig }] = await Promise.all([
     import("@playwright/test"), import("@clerk/testing/playwright"), import("./clerk-test-user.mjs"), import("./local-test-config.mjs"),
   ]);
+  // Load the steps before creating a test user, so a broken file fails fast and leaves nothing behind.
+  const steps = options.steps ? await loadSteps(options.steps) : null;
   const local = resolveLocalTestConfig();
   const { config, env } = local;
   const appUrl = config.env.APP_URL;
@@ -160,8 +193,10 @@ async function main() {
           const page = await context.newPage();
           await page.goto(target.href);
           await settle(page, path, viewport, options.waitFor);
+          if (steps) await steps(page, { path, viewport });
           const file = join(dir, `${names[index]}-${viewport}.png`);
-          await screenshotWholePage(page, device.viewport, file);
+          if (options.viewportOnly) await page.screenshot({ path: file, animations: "disabled" });
+          else await screenshotWholePage(page, device.viewport, file);
           const landed = new URL(page.url());
           if (landed.pathname !== target.pathname) console.error(`Warning: ${path} (${viewport}) ended at ${landed.pathname}.`);
           written.push({ file, alt: `${options.label}: ${path} (${viewport})` });
@@ -176,6 +211,10 @@ async function main() {
         const video = page.video();
         try {
           await page.goto(target.href, { waitUntil: "commit" });
+          if (steps) {
+            await settle(page, path, "desktop video", options.waitFor);
+            await steps(page, { path, viewport: "desktop" });
+          }
           await page.waitForTimeout(options.videoSeconds * 1000);
         } finally {
           await context.close();
