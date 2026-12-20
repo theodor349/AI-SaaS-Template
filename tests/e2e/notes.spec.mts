@@ -108,7 +108,7 @@ test("an open note editor survives Convex replacing an expired token", async ({ 
 
   // Resuming the app after its token expired: the backend rejects the token,
   // and the client fetches a new one while the loaded page stays in place.
-  const authPendingShown = await watchForText(page, /Connecting your account…|Checking paid access…/);
+  const authPendingShown = await watchForText(page, /Connecting your account…|Loading your account…/);
   const sent = sync.authentications();
   sync.holdResponses();
   sync.rejectToken();

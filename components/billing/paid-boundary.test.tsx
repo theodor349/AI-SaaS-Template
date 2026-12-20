@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { PAID_ACCESS_STORAGE_KEY, rememberPaidAccess } from "@/lib/billing/paid-access-memory";
 import { PaidBoundary } from "./paid-boundary";
 
 // An app that sells plans, so the test still holds after an app sets `billing: false`.
@@ -21,6 +22,8 @@ vi.mock("convex/react", () => ({
     return args === "skip" ? undefined : backend.status;
   },
 }));
+const clerk = vi.hoisted(() => ({ userId: null as string | null }));
+vi.mock("@clerk/nextjs", () => ({ useAuth: () => clerk }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/convex", () => ({ useAction: () => vi.fn() }));
@@ -34,6 +37,8 @@ beforeEach(() => {
   backend.auth = { isLoading: true, isAuthenticated: false };
   backend.status = undefined;
   backend.queried = [];
+  clerk.userId = null;
+  localStorage.clear();
   router.replace.mockClear();
   container = document.createElement("div");
   document.body.append(container);
@@ -45,24 +50,26 @@ afterEach(() => {
   container.remove();
 });
 
-function render(state: Partial<typeof backend>) {
+function render(state: Partial<typeof backend>, userId = clerk.userId) {
   Object.assign(backend, state);
+  clerk.userId = userId;
   act(() => root.render(<PaidBoundary><p>Notes</p></PaidBoundary>));
 }
 
 const status = () => container.querySelector("[role=status]:not([aria-hidden=true])")?.textContent;
 const spinner = () => container.querySelector("[data-slot=spinner]");
 
-test("keeps one spinner in place from connecting the account to checking paid access", () => {
+test("keeps one spinner in place from connecting the account to loading it, without billing wording", () => {
   render({});
   expect(status()).toBe("Connecting your account…");
   expect(backend.queried).toEqual(["skip"]);
   const first = spinner();
   expect(first).not.toBeNull();
 
-  render({ auth: { isLoading: false, isAuthenticated: true } });
-  expect(status()).toBe("Checking paid access…");
+  render({ auth: { isLoading: false, isAuthenticated: true } }, "user_1");
+  expect(status()).toBe("Loading your account…");
   expect(spinner()).toBe(first);
+  expect(container.textContent).not.toMatch(/paid|plan|billing|payment/i);
 
   render({ status: { readiness: "ready", state: "active", paidThrough: null } });
   expect(container.textContent).toBe("Notes");
@@ -73,7 +80,53 @@ test("sends a deleting account to the account page and an unpaid one to billing"
   expect(router.replace).toHaveBeenLastCalledWith("/account");
 
   render({ status: { readiness: "ready", state: "ended", paidThrough: null } });
-  expect(status()).toBe("Checking paid access…");
+  expect(status()).toBe("Loading your account…");
   expect(router.replace).toHaveBeenLastCalledWith("/billing");
   expect(router.replace).toHaveBeenCalledTimes(2);
+});
+
+const paid = { readiness: "ready", state: "active", paidThrough: null };
+const connecting = { auth: { isLoading: true, isAuthenticated: false }, status: undefined };
+
+test("a user this browser remembers with paid access sees the app before the check, and it remembers the new paid time", () => {
+  const paidThrough = Date.now() + 60_000;
+  rememberPaidAccess("user_1", null);
+  render(connecting, null);
+  expect(container.textContent).not.toContain("Notes");
+
+  // Clerk has loaded, and Convex is still confirming the sign-in.
+  render(connecting, "user_1");
+  expect(container.textContent).toBe("Notes");
+
+  render({ auth: { isLoading: false, isAuthenticated: true }, status: { ...paid, paidThrough } });
+  expect(container.textContent).toBe("Notes");
+  expect(JSON.parse(localStorage.getItem(PAID_ACCESS_STORAGE_KEY)!)).toEqual({ userId: "user_1", paidThrough });
+});
+
+test("remembered access for another user, or paid time that has run out, waits for the check", () => {
+  rememberPaidAccess("user_2", null);
+  render(connecting, "user_1");
+  expect(status()).toBe("Connecting your account…");
+
+  rememberPaidAccess("user_1", Date.now() - 1);
+  render(connecting, "user_1");
+  expect(status()).toBe("Connecting your account…");
+
+  localStorage.setItem(PAID_ACCESS_STORAGE_KEY, "not json");
+  render(connecting, "user_1");
+  expect(status()).toBe("Connecting your account…");
+});
+
+test("a remembered user whose plan ended is sent to billing and forgotten", () => {
+  rememberPaidAccess("user_1", null);
+  render(connecting, "user_1");
+  expect(container.textContent).toBe("Notes");
+
+  render({ auth: { isLoading: false, isAuthenticated: true }, status: { ...paid, state: "ended" } });
+  expect(container.textContent).not.toContain("Notes");
+  expect(router.replace).toHaveBeenLastCalledWith("/billing");
+  expect(localStorage.getItem(PAID_ACCESS_STORAGE_KEY)).toBeNull();
+
+  render(connecting);
+  expect(container.textContent).not.toContain("Notes");
 });
