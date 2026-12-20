@@ -35,7 +35,12 @@
     "eslint.config.mjs",
     "skills-lock.json",
     "vercel.json",
-    "vitest.config.mts"
+    "vitest.config.mts",
+    "app/manifest.ts",
+    "app/pwa/**",
+    "lib/pwa/assets.ts",
+    "lib/pwa/screenshots.ts",
+    "public/install-screenshots/**"
   ],
   "fullSuite": [
     "package.json",
@@ -154,6 +159,11 @@
       "area": "Error pages",
       "specs": ["error-pages.spec.mts"],
       "paths": ["app/error.tsx", "app/global-error.*", "app/not-found.tsx", "app/(protected)/app/error.tsx"]
+    },
+    {
+      "area": "Shared status message (error, 404, signed-out pages)",
+      "specs": ["error-pages.spec.mts", "app.spec.mts"],
+      "paths": ["app/_components/status-message.tsx", "app/_components/misplaced-square.tsx", "app/_components/home-link.tsx"]
     },
     {
       "area": "Crash test pages",

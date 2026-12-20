@@ -1,6 +1,6 @@
 # Installable app
 
-Android installs the app from Chrome as a PWA; there is no Play Store or TWA build. The [manifest](../../app/manifest.ts), its images, and the install offer all come from the app config and `app/icon.svg`, so rebranding needs no separate PWA assets.
+Android installs the app from Chrome as a PWA; there is no Play Store or TWA build. The [manifest](../../app/manifest.ts), its images, and the install offer all come from the app config and `app/icon.svg`, so rebranding needs no separate PWA assets. An app replaces the drawn install sheet cards by adding screenshots to `public/install-screenshots/`, as [lib/pwa/screenshots.ts](../../lib/pwa/screenshots.ts) describes.
 
 ## The service worker caches one page
 

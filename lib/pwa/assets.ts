@@ -1,5 +1,4 @@
 import type { MetadataRoute } from "next";
-import { appConfig } from "@/app.config";
 
 type Manifest = MetadataRoute.Manifest;
 export type ManifestShortcut = NonNullable<Manifest["shortcuts"]>[number];
@@ -15,8 +14,8 @@ export const pwaIcons = [
   { name: "maskable-512.png", size: 512, purpose: "maskable" },
 ] as const;
 
-// Shown in Android's install dialog. These are branded placeholders; a product can
-// replace them with real captures of its app at the same sizes.
+// The drawn cards Chrome's install sheet shows when an app supplies no screenshots of
+// its own. lib/pwa/screenshots.ts says where an app puts them.
 export const pwaScreenshots = [
   { name: "screenshot-narrow.png", width: 1080, height: 1920, formFactor: "narrow" },
   { name: "screenshot-wide.png", width: 1920, height: 1080, formFactor: "wide" },
@@ -35,16 +34,6 @@ export function manifestIcons(): Manifest["icons"] {
     sizes: `${size}x${size}`,
     type: "image/png",
     purpose,
-  }));
-}
-
-export function manifestScreenshots(): Manifest["screenshots"] {
-  return pwaScreenshots.map(({ name, width, height, formFactor }) => ({
-    src: pwaAssetPath(name),
-    sizes: `${width}x${height}`,
-    type: "image/png",
-    form_factor: formFactor,
-    label: `${appConfig.appName} — ${appConfig.tagline}`,
   }));
 }
 
