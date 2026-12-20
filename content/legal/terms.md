@@ -2,7 +2,7 @@
 title: Terms of Service
 description: The terms for using {{#if BILLING}}and buying {{/if}}{{APP_NAME}}, provided by {{COMPANY_NAME}}.
 version: 2
-effective: 2026-12-13
+effective: 2026-12-20
 numbered: true
 ---
 
