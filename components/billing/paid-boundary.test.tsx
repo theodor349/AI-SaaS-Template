@@ -130,3 +130,20 @@ test("a remembered user whose plan ended is sent to billing and forgotten", () =
   render(connecting);
   expect(container.textContent).not.toContain("Notes");
 });
+
+test("what an app renders for every paid page outside the page's error boundary waits for the check", () => {
+  rememberPaidAccess("user_1", null);
+  const renderWithSibling = (state: Partial<typeof backend>) => {
+    Object.assign(backend, state);
+    clerk.userId = "user_1";
+    act(() => root.render(<PaidBoundary whenConfirmed={<p>Saved setting</p>}><p>Notes</p></PaidBoundary>));
+  };
+  renderWithSibling(connecting);
+  expect(container.textContent).toBe("Notes");
+
+  renderWithSibling({ auth: { isLoading: false, isAuthenticated: true }, status: paid });
+  expect(container.textContent).toBe("NotesSaved setting");
+
+  renderWithSibling({ status: { ...paid, state: "ended" } });
+  expect(container.textContent).not.toContain("Saved setting");
+});

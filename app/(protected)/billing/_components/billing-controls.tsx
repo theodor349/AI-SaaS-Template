@@ -75,6 +75,7 @@ function BillingControlsContent() {
     description = "Your paid access is confirmed.";
   } else if (status.state === "ended") {
     title = "Restore Pro access";
+    description = "Your plan has ended. Choose a plan to get Pro access again.";
   }
   if (lifetime) {
     title = "Lifetime access";

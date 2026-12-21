@@ -71,3 +71,15 @@ test("sends an account that is being deleted to the account page", () => {
   expect(container.textContent).not.toContain("Notes");
   expect(router.replace).toHaveBeenCalledWith("/account");
 });
+
+test("renders what the layout passes as whenConfirmed once the account is ready, as PaidBoundary does", () => {
+  const renderWithSibling = (state: Partial<typeof backend>) => {
+    Object.assign(backend, state);
+    act(() => root.render(<AccountBoundary whenConfirmed={<p>Saved setting</p>}><p>Notes</p></AccountBoundary>));
+  };
+  renderWithSibling({});
+  expect(container.textContent).not.toContain("Saved setting");
+
+  renderWithSibling({ status: { readiness: "ready", state: "ended", paidThrough: null } });
+  expect(container.textContent).toBe("NotesSaved setting");
+});

@@ -31,11 +31,18 @@ export function useAccountStatus() {
 // Mounts its children once the signed-in account is ready. It makes no paid check, so an
 // app with `billing: false` uses it in place of PaidBoundary. Render it below an
 // AuthBoundary with `renderWhilePending`, so this one component shows both loading steps
-// and its spinner keeps turning between them.
-export function AccountBoundary({ children }: { children: ReactNode }) {
+// and its spinner keeps turning between them. It renders PaidBoundary's `whenConfirmed`
+// beside `children` too, so a layout that picks one of the two by the billing switch keeps
+// what it passes there when billing is off.
+export function AccountBoundary({ children, whenConfirmed }: { children: ReactNode; whenConfirmed?: ReactNode }) {
   const { ready, step } = useAccountStatus();
   if (!ready) return <AccountPending step={step} />;
-  return children;
+  return (
+    <>
+      {children}
+      {whenConfirmed}
+    </>
+  );
 }
 
 // Fixed to the viewport center, with every step's text stacked in one grid cell,
