@@ -9,7 +9,9 @@ import { InstallOffer } from "./_components/install-offer";
 const AccessBoundary = billingEnabled ? PaidBoundary : AccountBoundary;
 
 // The access boundary shows the loading screen for both sign-in and the account, so the
-// AuthBoundary renders it while auth loads instead of its own pending state.
+// AuthBoundary renders it while auth loads instead of its own pending state. InstallOffer
+// calls no paid function, so it renders beside the page; a component that does goes in
+// the boundary's `whenConfirmed`, because this segment's error.tsx can't catch its errors.
 export default function ApplicationLayout({ children }: { children: ReactNode }) {
   return (
     <AuthBoundary renderWhilePending>
