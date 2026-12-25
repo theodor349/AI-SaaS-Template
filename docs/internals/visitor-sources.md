@@ -22,7 +22,7 @@ Vercel Web Analytics needs a paid plan for custom events and its Plus add-on for
 
 ## How a source travels
 
-[`proxy.ts`](../../proxy.ts) counts the visit after responding, so public pages stay static. For a sign-up, the browser keeps the address and referrer of the page load in memory, and the sign-up form passes the source as Clerk's `unsafeMetadata`, which survives the trip to Google and back. Convex reads it only when it creates the user, and a browser can put any value there, so it is validated again. The source is lost, and counted as `unknown`, when a new user starts from the sign-in dialog instead of sign-up, or reloads the app on the way there without the tag in the address.
+[`proxy.ts`](../../proxy.ts) counts the visit after responding, so public pages stay static. For a sign-up, the browser keeps the address and referrer of the page load in memory, and the sign-up form passes the source as Clerk's `unsafeMetadata`, which survives the trip to Google and back. Convex reads it only when it creates the user, and a browser can put any value there, so it is validated again. The source is lost, and counted as `unknown`, when a new user creates the account from the sign-in dialog, whose button takes no metadata. A reload after the tag has left the address falls back to the referrer.
 
 A purchase is the first order that charged money, on the day of the order. Totals hold no reference to a user and stay when an account is erased.
 
