@@ -31,7 +31,9 @@ export default defineConfig({
   workers: 3,
   // Serial first, so its chain starts while the other workers take the rest.
   projects: [
-    { name: "serial", grep: sandboxTests, workers: 1 },
+    // The longer timeout covers the 75 seconds a step may wait out Polar's rate limit;
+    // see scripts/rate-limit-retry.mjs.
+    { name: "serial", grep: sandboxTests, workers: 1, timeout: 165_000 },
     { name: "parallel", grepInvert: sandboxTests },
   ],
   retries: 0,
