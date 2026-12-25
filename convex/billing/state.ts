@@ -1,5 +1,7 @@
 import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
+import { count } from "../acquisition/counts";
+import { UNKNOWN } from "../acquisition/source";
 import type { Doc, Id } from "../_generated/dataModel";
 import {
   accountForCustomer,
@@ -293,6 +295,19 @@ async function saveOrder(ctx: MutationCtx, customerId: string, item: SnapshotOrd
   }
 }
 
+function storedOrders(ctx: QueryCtx, customerId: string) {
+  return ctx.db.query("billingOrders")
+    .withIndex("by_customerId", (q) => q.eq("customerId", customerId))
+    .take(1001);
+}
+
+// The customer's first order for a plan that charged money. An order paid entirely with
+// a discount isn't a purchase, and a refunded one still is.
+function firstPurchase(orders: Doc<"billingOrders">[]) {
+  const charged = orders.filter((o) => o.paid && !o.nothingCharged && productModel(o.productId));
+  return charged.sort((a, b) => a.createdAt - b.createdAt).at(0);
+}
+
 function subscriptionSnapshot(item: SnapshotSubscription) {
   return {
     subscriptionId: item.id,
@@ -351,15 +366,17 @@ export const apply = internalMutation({
       return erased.revoke;
     }
 
+    const hadPurchase = !!firstPurchase(await storedOrders(ctx, customerId));
     for (const item of state.orders) {
       await saveOrder(ctx, customerId, item);
     }
-    const orders = await ctx.db.query("billingOrders")
-      .withIndex("by_customerId", (q) => q.eq("customerId", customerId))
-      .take(1001);
+    const orders = await storedOrders(ctx, customerId);
     if (orders.length > 1000) {
       throw new Error("Billing history needs archival");
     }
+    // Counted once: the stored order marks it, in this same transaction.
+    const purchase = hadPurchase ? undefined : firstPurchase(orders);
+    if (purchase) await count(ctx, "purchases", user?.signUpSource ?? UNKNOWN, purchase.createdAt);
     const stored = await ctx.db.query("billingSubscriptions")
       .withIndex("by_customerId", (q) => q.eq("customerId", customerId))
       .take(101);

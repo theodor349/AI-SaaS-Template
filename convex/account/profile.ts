@@ -23,7 +23,9 @@ export const save = mutation({
 // Data export section. Sign-in identifiers and sync timestamps stay internal.
 export const profileExport = {
   account: exportOne(
-    v.object({ email: v.union(v.string(), v.null()), displayName: v.union(v.string(), v.null()), createdAt: v.string() }),
-    async (_ctx, owner) => ({ email: owner.email ?? null, displayName: getDisplayName(owner) ?? null, createdAt: exportTime(owner._creationTime) }),
+    v.object({ email: v.union(v.string(), v.null()), displayName: v.union(v.string(), v.null()), createdAt: v.string(),
+      signUpSource: v.union(v.string(), v.null()) }),
+    async (_ctx, owner) => ({ email: owner.email ?? null, displayName: getDisplayName(owner) ?? null, createdAt: exportTime(owner._creationTime),
+      signUpSource: owner.signUpSource ?? null }),
   ),
 };

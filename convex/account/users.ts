@@ -1,5 +1,7 @@
 import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
+import { count } from "../acquisition/counts";
+import { UNKNOWN } from "../acquisition/source";
 import { requireIdentity } from "../lib/auth";
 import { clerkIssuer, clerkProfile, clerkTokenIdentifier, parseClerkProfile } from "./clerk";
 import { fetchClerkUser } from "./clerkApi";
@@ -55,8 +57,9 @@ export const syncProfile = internalMutation({
       return readiness(await ctx.db.get("users", user._id));
     }
     const id = await ctx.db.insert("users", {
-      ...fields, clerkId: profile.clerkId, tokenIdentifier, lifecycle: "active",
+      ...fields, clerkId: profile.clerkId, tokenIdentifier, lifecycle: "active", signUpSource: profile.signUpSource,
     });
+    await count(ctx, "signUps", profile.signUpSource ?? UNKNOWN, Date.now());
     ctx.log.setUser(id);
     ctx.log.decision("profile", { result: "created" });
     return readiness(await ctx.db.get("users", id));

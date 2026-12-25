@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
 import { createPolar } from "@polar-sh/sdk/2026-10";
@@ -151,6 +152,24 @@ export const appReady = (page: Page) => clerk.loaded({ page });
 
 /** Lets a test that signs up or in through Clerk's own forms pass its bot protection. */
 export const allowClerkForms = (page: Page) => setupClerkTestingToken({ page });
+
+/**
+ * Completes Clerk's open sign-up form with an address from `signUpEmail`, including the
+ * verification code. Call `allowClerkForms` before opening the page.
+ */
+export async function submitSignUpForm(page: Page, email: string) {
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  for (const [label, value] of [["First name", "Landing"], ["Last name", "Test"], ["Password", `Landing-${randomUUID()}!`]]) {
+    const input = page.getByLabel(label, { exact: true });
+    if (await input.isVisible()) await input.fill(value);
+  }
+  const verificationPrepared = page.waitForResponse((response) =>
+    response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/prepare_verification"));
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  expect((await verificationPrepared).ok()).toBe(true);
+  await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Enter verification code" }).fill("424242");
+}
 
 /** The Clerk development users that hold `email`, such as one a test signed up through the UI. */
 export async function clerkUsersWithEmail(email: string): Promise<Array<{ id: string }>> {

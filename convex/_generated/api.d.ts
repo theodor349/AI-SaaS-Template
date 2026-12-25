@@ -16,6 +16,8 @@ import type * as account_dataExportFiles from "../account/dataExportFiles.js";
 import type * as account_lifecycle from "../account/lifecycle.js";
 import type * as account_profile from "../account/profile.js";
 import type * as account_users from "../account/users.js";
+import type * as acquisition_counts from "../acquisition/counts.js";
+import type * as acquisition_source from "../acquisition/source.js";
 import type * as billing_account from "../billing/account.js";
 import type * as billing_catalog from "../billing/catalog.js";
 import type * as billing_entitlement from "../billing/entitlement.js";
@@ -60,6 +62,8 @@ declare const fullApi: ApiFromModules<{
   "account/lifecycle": typeof account_lifecycle;
   "account/profile": typeof account_profile;
   "account/users": typeof account_users;
+  "acquisition/counts": typeof acquisition_counts;
+  "acquisition/source": typeof acquisition_source;
   "billing/account": typeof billing_account;
   "billing/catalog": typeof billing_catalog;
   "billing/entitlement": typeof billing_entitlement;
