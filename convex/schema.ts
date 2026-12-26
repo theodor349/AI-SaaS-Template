@@ -181,6 +181,13 @@ export default defineSchema(
       userId: v.id("users"),
       storageId: v.id("_storage"),
     }).index("by_userId", ["userId"]),
+    // Visits to the public pages per UTC day and source, for visits/counts:report.
+    // They hold no reference to a visitor.
+    visitCounts: defineTable({
+      day: v.string(),
+      source: v.string(),
+      visits: v.number(),
+    }).index("by_day_and_source", ["day", "source"]),
     // Per-deployment state for flags declared in lib/featureFlags.ts. A flag
     // without a row uses its default; rows for removed flags are ignored.
     featureFlags: defineTable({

@@ -7,7 +7,12 @@ import { type ClerkMiddlewareAuth, clerkMiddleware } from "@clerk/nextjs/server"
 import { type NextFetchEvent, NextRequest } from "next/server";
 import { expect, test, vi } from "vitest";
 import { isSignedInPath, SIGNED_IN_ROUTES } from "./lib/auth";
+import { recordVisit } from "./lib/visits";
 import proxy, { clerkOptions, withoutUnsafeReturnTo } from "./proxy";
+
+vi.mock("./lib/visits", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./lib/visits")>(), recordVisit: vi.fn(async () => {}),
+}));
 
 // Clerk reads its keys when its modules load. A production key's Account Portal
 // fallback would be accounts.app.example.com. The proxy picks its CSP header name
@@ -155,5 +160,22 @@ test("maintenance mode skips the sign-in redirect so signed-in pages show the no
   } finally {
     vi.unstubAllEnvs();
     vi.resetModules();
+  }
+});
+
+test("a visit to a public page is counted after the response, and a signed-in page is not", async () => {
+  vi.stubEnv("ALLOW_SEARCH_INDEXING", "true");
+  const waitUntil = vi.fn();
+  const open = (path: string) => proxy(new NextRequest(`https://app.example.com${path}`, { headers: {
+    "sec-fetch-dest": "document", "sec-fetch-mode": "navigate", "sec-fetch-site": "cross-site", "user-agent": "Mozilla/5.0 Firefox/145.0",
+  } }), { waitUntil } as unknown as NextFetchEvent);
+  try {
+    await open("/billing");
+    expect(recordVisit).not.toHaveBeenCalled();
+    expect((await open("/?ref=reddit")).status).toBe(200);
+    expect(recordVisit).toHaveBeenCalledOnce();
+    expect(waitUntil).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllEnvs();
   }
 });

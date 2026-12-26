@@ -4,10 +4,10 @@ import { setTimeout as delay } from "node:timers/promises";
 // bucket has refilled rather than at the exact moment it may.
 const RETRY_MARGIN_MS = 1000;
 
-// Total time a step may spend waiting out rejections. Playwright's test timeout
-// in playwright.config.mts is 90 seconds, so this leaves room for the rest of
-// the test.
-const WAIT_BUDGET_MS = 45_000;
+// Total time a step may spend waiting out rejections. Polar counts requests per
+// minute, so one 429 can ask for up to 60 seconds. The timeout of the serial project
+// in playwright.config.mts leaves room for this and the rest of the test.
+const WAIT_BUDGET_MS = 75_000;
 
 /**
  * Runs a test step that spends a shared Polar budget: the app's own in
@@ -16,7 +16,7 @@ const WAIT_BUDGET_MS = 45_000;
  * E2E run on the same organization, or the app's own recovery and webhook
  * reconciliation, may have spent it. Each rejection waits the time it names,
  * plus a margin, and runs the step again, until the next wait would take the
- * total past 45 seconds. Then the last rejection fails the step. Any other
+ * total past 75 seconds. Then the last rejection fails the step. Any other
  * error fails it at once.
  * @template T
  * @param {() => Promise<T>} step

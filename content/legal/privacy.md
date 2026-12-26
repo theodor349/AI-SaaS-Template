@@ -1,8 +1,8 @@
 ---
 title: Privacy Policy
 description: How {{COMPANY_NAME}} collects, uses, and protects personal data in {{APP_NAME}}.
-version: 1
-effective: 2026-10-28
+version: 2
+effective: 2026-12-26
 ---
 
 This policy explains how we process personal data when you use {{APP_NAME}} at {{APP_URL}}. We follow the EU General Data Protection Regulation (GDPR) and the Danish Data Protection Act (databeskyttelsesloven).
@@ -29,7 +29,11 @@ This policy explains how we process personal data when you use {{APP_NAME}} at {
 | Error and performance data from your browser | To find and fix problems in the app | Your consent (art. 6(1)(a)), which you can withdraw at any time |
 {{/if}}
 
-We only use analytics in your browser if you consent to it; see the [Cookie Policy](/cookies). We don't sell your data, use it for advertising, or make automated decisions about you that have legal or similarly significant effects.
+We only load analytics tools in your browser if you consent to it; see the [Cookie Policy](/cookies). We also count visits without them, as described below. We don't sell your data, use it for advertising, or make automated decisions about you that have legal or similarly significant effects.
+
+## Counting visits
+
+When you open one of our public pages, our server adds one to that day's total for the site or link you came from. It takes this from the page request: a short tag in the link, such as `?ref=reddit`, or otherwise the name of the site that linked to us. We don't store the full address of that site, your IP address, your browser details, or any ID for you with the count, and we set no cookie for it. The totals hold nothing that identifies you, and we don't connect them to your account.
 
 {{#if BILLING}}
 ## Payments

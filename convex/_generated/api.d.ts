@@ -43,6 +43,8 @@ import type * as lib_users from "../lib/users.js";
 import type * as notes_notes from "../notes/notes.js";
 import type * as notes_validation from "../notes/validation.js";
 import type * as rateLimits from "../rateLimits.js";
+import type * as visits_counts from "../visits/counts.js";
+import type * as visits_source from "../visits/source.js";
 import type * as webhooks from "../webhooks.js";
 
 import type {
@@ -87,6 +89,8 @@ declare const fullApi: ApiFromModules<{
   "notes/notes": typeof notes_notes;
   "notes/validation": typeof notes_validation;
   rateLimits: typeof rateLimits;
+  "visits/counts": typeof visits_counts;
+  "visits/source": typeof visits_source;
   webhooks: typeof webhooks;
 }>;
 

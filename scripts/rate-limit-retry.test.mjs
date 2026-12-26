@@ -65,9 +65,17 @@ test("consecutive RATE_LIMITED rejections are waited out until the step succeeds
   assert.deepEqual(waits, [17960, 5940, 1300]);
 });
 
-test("the last rejection fails the step once the next wait would pass the 45 second budget", async (t) => {
+test("a 429 that asks for Polar's whole one minute window is waited out", async (t) => {
   t.mock.method(console, "warn", () => {});
-  const last = rateLimited(15000);
+  const { step } = steps([new PolarRateLimitError(429, 60), "checkouts"]);
+  const { waits, sleep } = recordingSleep();
+  assert.equal(await waitOutRateLimit(step, sleep), "checkouts");
+  assert.deepEqual(waits, [61000]);
+});
+
+test("the last rejection fails the step once the next wait would pass the 75 second budget", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const last = rateLimited(45000);
   const { step, calls } = steps([rateLimited(20000), rateLimited(10000), last, "unreached"]);
   const { waits, sleep } = recordingSleep();
   await assert.rejects(waitOutRateLimit(step, sleep), (error) => error === last);

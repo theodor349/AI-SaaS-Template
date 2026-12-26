@@ -4,6 +4,7 @@ import { isAuthPath, isSignedInPath, safeReturnTo, SIGN_IN_PATH, SIGN_UP_PATH } 
 import { consentServices } from "./lib/consent/services";
 import { contentSecurityPolicyHeaders, sentrySecurityEndpoint } from "./lib/security/csp";
 import { maintenanceMode } from "./lib/maintenance";
+import { isVisit, recordVisit } from "./lib/visits";
 import { sentryDsn } from "./lib/sentry/options";
 
 // Clerk's recommended matcher: pages and API routes, skipping Next internals and static files.
@@ -71,14 +72,16 @@ const securityHeaders = contentSecurityPolicyHeaders({
 // paths. Without them Clerk sends visitors to its hosted Account Portal on accounts.<domain>.
 export const clerkOptions = { signInUrl: SIGN_IN_PATH, signUpUrl: SIGN_UP_PATH };
 
-const clerk = clerkMiddleware(async (auth, request) => {
+const clerk = clerkMiddleware(async (auth, request, event) => {
   if (isUrlEncodedServerAction(request)) return serverActionNotFound();
   // Sends a signed-out visitor to sign-in with a return-to URL before the page loads.
   // A route missing from SIGNED_IN_ROUTES shows the layout's AuthBoundary prompt instead.
   // During maintenance the pages show the notice, and sign-in is paused too.
   if (!maintenanceMode && isSignedInPath(request.nextUrl.pathname)) await auth.protect();
   const sanitized = withoutUnsafeReturnTo(request);
-  return sanitized ? NextResponse.redirect(sanitized) : undefined;
+  if (sanitized) return NextResponse.redirect(sanitized);
+  // Runs after the response, so counting never delays the page.
+  if (isVisit(request) && !(await auth()).userId) event.waitUntil(recordVisit(request));
 }, clerkOptions);
 
 // Clerk turns auth.protect() and its session handshake into redirects of its own, which

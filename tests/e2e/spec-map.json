@@ -106,7 +106,9 @@
         "app/page.tsx",
         "app/_components/getting-started.tsx",
         "app/_components/landing-features.tsx",
-        "app/_components/organization-schema.tsx"
+        "app/_components/organization-schema.tsx",
+        "convex/visits/**",
+        "lib/visits.ts"
       ]
     },
     {
