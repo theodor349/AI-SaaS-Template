@@ -21,9 +21,6 @@ export default defineSchema(
       profileUpdatedAt: v.number(),
       profileEventAt: v.number(),
       lifecycle: v.union(v.literal("active"), v.literal("deletion_requested"), v.literal("deleted")),
-      // The site or link tag that brought the user to sign up; see acquisition/source.ts.
-      // Absent when it didn't reach us, and for accounts older than the field.
-      signUpSource: v.optional(v.string()),
       // Terms acceptance is no longer recorded. Kept so documents written before
       // that still validate; account/users:clearLegalAcceptance empties it.
       legalAcceptance: v.optional(v.object({ terms: v.number(), privacy: v.number(), acceptedAt: v.number() })),
@@ -184,14 +181,12 @@ export default defineSchema(
       userId: v.id("users"),
       storageId: v.id("_storage"),
     }).index("by_userId", ["userId"]),
-    // Totals per UTC day and source, for acquisition/counts:report. They hold no
-    // reference to a visitor or user.
-    acquisitionCounts: defineTable({
+    // Visits to the public pages per UTC day and source, for visits/counts:report.
+    // They hold no reference to a visitor.
+    visitCounts: defineTable({
       day: v.string(),
       source: v.string(),
       visits: v.number(),
-      signUps: v.number(),
-      purchases: v.number(),
     }).index("by_day_and_source", ["day", "source"]),
     // Per-deployment state for flags declared in lib/featureFlags.ts. A flag
     // without a row uses its default; rows for removed flags are ignored.

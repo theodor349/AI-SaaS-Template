@@ -16,8 +16,6 @@ import type * as account_dataExportFiles from "../account/dataExportFiles.js";
 import type * as account_lifecycle from "../account/lifecycle.js";
 import type * as account_profile from "../account/profile.js";
 import type * as account_users from "../account/users.js";
-import type * as acquisition_counts from "../acquisition/counts.js";
-import type * as acquisition_source from "../acquisition/source.js";
 import type * as billing_account from "../billing/account.js";
 import type * as billing_catalog from "../billing/catalog.js";
 import type * as billing_entitlement from "../billing/entitlement.js";
@@ -45,6 +43,8 @@ import type * as lib_users from "../lib/users.js";
 import type * as notes_notes from "../notes/notes.js";
 import type * as notes_validation from "../notes/validation.js";
 import type * as rateLimits from "../rateLimits.js";
+import type * as visits_counts from "../visits/counts.js";
+import type * as visits_source from "../visits/source.js";
 import type * as webhooks from "../webhooks.js";
 
 import type {
@@ -62,8 +62,6 @@ declare const fullApi: ApiFromModules<{
   "account/lifecycle": typeof account_lifecycle;
   "account/profile": typeof account_profile;
   "account/users": typeof account_users;
-  "acquisition/counts": typeof acquisition_counts;
-  "acquisition/source": typeof acquisition_source;
   "billing/account": typeof billing_account;
   "billing/catalog": typeof billing_catalog;
   "billing/entitlement": typeof billing_entitlement;
@@ -91,6 +89,8 @@ declare const fullApi: ApiFromModules<{
   "notes/notes": typeof notes_notes;
   "notes/validation": typeof notes_validation;
   rateLimits: typeof rateLimits;
+  "visits/counts": typeof visits_counts;
+  "visits/source": typeof visits_source;
   webhooks: typeof webhooks;
 }>;
 

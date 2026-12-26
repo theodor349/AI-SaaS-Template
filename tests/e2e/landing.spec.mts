@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { appConfig } from "../../app.config";
 import { api, internal } from "../../convex/_generated/api";
 import {
   admin, allowClerkForms, captureEvidence, clerkUsersWithEmail, expect, local, planCard, polarSandbox,
-  publicConvex, signIn, submitSignUpForm, test, waitOutRateLimit, type ActionCall,
+  publicConvex, signIn, test, waitOutRateLimit, type ActionCall,
 } from "./fixtures.mjs";
 
 test.skip(!appConfig.billing, "billing is off in app.config.ts");
@@ -86,7 +87,17 @@ test("a new visitor creates an account and reaches Polar sandbox checkout for th
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     await expect(page.getByLabel("Selected plan").getByRole("heading", { name: "Yearly Pro" })).toBeVisible();
     expect(requests).toEqual([]);
-    await submitSignUpForm(page, email);
+    await page.getByLabel("Email address", { exact: true }).fill(email);
+    for (const [label, value] of [["First name", "Landing"], ["Last name", "Test"], ["Password", `Landing-${randomUUID()}!`]]) {
+      const input = page.getByLabel(label, { exact: true });
+      if (await input.isVisible()) await input.fill(value);
+    }
+    const verificationPrepared = page.waitForResponse((response) =>
+      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/prepare_verification"));
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    expect((await verificationPrepared).ok()).toBe(true);
+    await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Enter verification code" }).fill("424242");
   });
 
   await test.step("checkout opens for the plan at Polar", async () => {

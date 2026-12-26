@@ -205,7 +205,7 @@ export const erase = internalMutation({
       ctx.log.decision("erase", { result: "batch", table: "dataExportFiles" });
       return false;
     }
-    await ctx.db.patch("users", user._id, { lifecycle: "deleted", email: undefined, displayName: undefined, firstName: undefined, lastName: undefined, profileEdited: undefined, legalAcceptance: undefined, signUpSource: undefined, profileUpdatedAt: 0, profileEventAt: 0 });
+    await ctx.db.patch("users", user._id, { lifecycle: "deleted", email: undefined, displayName: undefined, firstName: undefined, lastName: undefined, profileEdited: undefined, legalAcceptance: undefined, profileUpdatedAt: 0, profileEventAt: 0 });
     await ctx.db.patch("accountLifecycleRequests", requestId, { status: "completed", sourceDeliveryId: undefined, nextAttemptAt: undefined, leaseUntil: undefined, failureCode: undefined, attempts: undefined });
     ctx.log.decision("erase", { result: "completed" });
     return true;

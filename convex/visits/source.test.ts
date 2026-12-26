@@ -13,15 +13,14 @@ test.each([
   ["no tag or referrer is direct", page, null, "direct"],
   ["an unreadable referrer is direct", page, "about", "direct"],
   ["an IP address is not stored", page, "http://192.168.1.10/", "other"],
-  ["the tag survives in the app's own referrer", `${page}sign-up`, `${page}?ref=reddit`, "reddit"],
-  ["the app itself is never a source", `${page}sign-up`, `${page}terms`, "unknown"],
+  ["the app itself is never a source", page, `${page}terms`, "direct"],
 ])("%s", (_name, href, referrer, source) => {
-  expect(sourceOf(href, referrer)).toBe(source);
+  expect(sourceOf(new URL(href), referrer)).toBe(source);
 });
 
 test.each(["jane@example.com", "+4512345678", "12345678", "a b", "<script>", "a".repeat(31), "../x"])(
   "the tag %s, which could hold personal data or junk, is not kept", (tag) => {
-    expect(sourceOf(`${page}?ref=${encodeURIComponent(tag)}`, "https://reddit.com/")).toBe("other");
+    expect(sourceOf(new URL(`${page}?ref=${encodeURIComponent(tag)}`), "https://reddit.com/")).toBe("other");
   });
 
 test("a stored source is a short lowercase name", () => {

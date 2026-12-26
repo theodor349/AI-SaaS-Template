@@ -2,7 +2,7 @@
 title: Privacy Policy
 description: How {{COMPANY_NAME}} collects, uses, and protects personal data in {{APP_NAME}}.
 version: 2
-effective: 2026-12-25
+effective: 2026-12-26
 ---
 
 This policy explains how we process personal data when you use {{APP_NAME}} at {{APP_URL}}. We follow the EU General Data Protection Regulation (GDPR) and the Danish Data Protection Act (databeskyttelsesloven).
@@ -24,7 +24,6 @@ This policy explains how we process personal data when you use {{APP_NAME}} at {
 | Your email address, name, sign-in method, and sessions | To create your account and keep you signed in | Contract (GDPR art. 6(1)(b)) |
 | What you create in {{APP_NAME}} and your display name | To provide the service | Contract (art. 6(1)(b)) |
 {{/unless}}
-| The site or link that brought you to us when you signed up, such as `reddit.com` | To see which posts and sites bring us {{#if BILLING}}customers{{/if}}{{#unless BILLING}}users{{/unless}} | Our legitimate interest in knowing where our marketing works (art. 6(1)(f)) |
 | Your IP address, browser details, request logs, and server error reports | To keep the service secure and working and to fix errors | Our legitimate interest in a secure, reliable service (art. 6(1)(f)) |
 {{#if ANALYTICS}}
 | Error and performance data from your browser | To find and fix problems in the app | Your consent (art. 6(1)(a)), which you can withdraw at any time |
@@ -34,9 +33,7 @@ We only load analytics tools in your browser if you consent to it; see the [Cook
 
 ## Counting visits
 
-When you open one of our public pages, our server adds one to that day's total for the site or link you came from. It takes this from the page request: a short tag in the link, such as `?ref=reddit`, or otherwise the name of the site that linked to us. We don't store the full address of that site, your IP address, your browser details, or any ID for you with the count, and we set no cookie for it. The totals hold nothing that identifies you.
-
-If you create an account, the page you signed up from sends us the same tag or site name, and we save it with your account{{#if BILLING}} so that we can also count first purchases by source{{/if}}. It is in the copy of your data you can download, and we erase it with your account. The daily totals stay.
+When you open one of our public pages, our server adds one to that day's total for the site or link you came from. It takes this from the page request: a short tag in the link, such as `?ref=reddit`, or otherwise the name of the site that linked to us. We don't store the full address of that site, your IP address, your browser details, or any ID for you with the count, and we set no cookie for it. The totals hold nothing that identifies you, and we don't connect them to your account.
 
 {{#if BILLING}}
 ## Payments

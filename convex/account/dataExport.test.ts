@@ -34,7 +34,7 @@ async function seed(t: ReturnType<typeof setup>, name: string,
   return t.run(async (ctx) => {
     const userId = await ctx.db.insert("users", {
       tokenIdentifier: `${issuer}|${name}-clerk`, clerkId: `${name}-clerk`, email: `${name}@example.com`,
-      displayName: `${name} name`, profileEdited: true, profileUpdatedAt: at, profileEventAt: at, lifecycle, signUpSource: `${name}-post`,
+      displayName: `${name} name`, profileEdited: true, profileUpdatedAt: at, profileEventAt: at, lifecycle,
     });
     await ctx.db.insert("accountLifecycleRequests", {
       userId, source: "user", sourceDeliveryId: `${name}-delivery`, requestedAt: at, status: "pending", deleteAfter: at,
@@ -98,7 +98,7 @@ test("an export holds only the caller's data, in the documented shape", async ()
     formatVersion: 2,
     exportedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
     sections: {
-      profile: { account: { email: "alice@example.com", displayName: "alice name", createdAt: expect.any(String), signUpSource: "alice-post" } },
+      profile: { account: { email: "alice@example.com", displayName: "alice name", createdAt: expect.any(String) } },
       billing: {
         plan: {
           status: "active", model: "monthly", paidThrough: iso, cancelAtPeriodEnd: false,

@@ -77,17 +77,12 @@
     {
       "area": "Auth, sessions, redirects",
       "specs": ["app.spec.mts", "navigation.spec.mts"],
-      "paths": ["app/sign-in/**", "app/_components/auth-forms.tsx", "components/layout/profile-menu.tsx"]
+      "paths": ["app/sign-in/**", "components/layout/profile-menu.tsx"]
     },
     {
       "area": "Sign-up with a selected plan",
       "specs": ["app.spec.mts", "landing.spec.mts"],
-      "paths": ["app/sign-up/**", "lib/sign-up-source.ts"]
-    },
-    {
-      "area": "Visits, sign-ups and purchases by source",
-      "specs": ["visitor-sources.spec.mts"],
-      "paths": ["convex/acquisition/**", "lib/visits.ts", "lib/sign-up-source.ts", "app/_components/auth-forms.tsx"]
+      "paths": ["app/sign-up/**"]
     },
     {
       "area": "Billing, checkout, plans",
@@ -111,7 +106,9 @@
         "app/page.tsx",
         "app/_components/getting-started.tsx",
         "app/_components/landing-features.tsx",
-        "app/_components/organization-schema.tsx"
+        "app/_components/organization-schema.tsx",
+        "convex/visits/**",
+        "lib/visits.ts"
       ]
     },
     {

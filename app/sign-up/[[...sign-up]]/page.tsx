@@ -1,9 +1,9 @@
+import { SignUp } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { billingEnabled, isBillingModel } from "@/convex/billing/plans";
 import { maintenanceMode } from "@/lib/maintenance";
 import { noIndex } from "@/lib/seo";
 import { Link } from "@/components/typography/link";
-import { SignUpForm } from "../../_components/auth-forms";
 import { MaintenanceNotice } from "../../_components/maintenance-notice";
 import { SelectedPlan } from "./_components/selected-plan";
 
@@ -29,7 +29,7 @@ export default async function SignUpPage({ searchParams }: {
   return (
     <div className="flex flex-col items-center gap-4">
       {plan && <div className="w-full max-w-100"><SelectedPlan plan={plan} /></div>}
-      <SignUpForm />
+      <SignUp />
       {/* Names the terms here rather than relying on Clerk's legal consent setting, which is off by default. */}
       <p className="max-w-100 text-center text-sm text-balance text-muted-foreground">
         By creating an account you accept the <Link href="/terms">Terms of Service</Link> and

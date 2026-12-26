@@ -1,7 +1,7 @@
 import { fetchMutation } from "convex/nextjs";
 import { userAgent, type NextRequest } from "next/server";
 import { api } from "@/convex/_generated/api";
-import { sourceOf } from "@/convex/acquisition/source";
+import { sourceOf } from "@/convex/visits/source";
 import { maintenanceMode } from "@/lib/maintenance";
 import { PUBLIC_PATHS, searchIndexingAllowed } from "@/lib/seo";
 
@@ -32,8 +32,8 @@ export function isVisit(request: NextRequest) {
 // is logged and never reaches the visitor.
 export async function recordVisit(request: NextRequest) {
   try {
-    await fetchMutation(api.acquisition.counts.recordVisit, {
-      source: sourceOf(request.nextUrl.href, request.headers.get("referer")),
+    await fetchMutation(api.visits.counts.recordVisit, {
+      source: sourceOf(new URL(request.nextUrl.href), request.headers.get("referer")),
     });
   } catch (error) {
     console.error("Counting a visit failed", error);

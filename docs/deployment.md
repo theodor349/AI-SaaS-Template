@@ -407,7 +407,7 @@ development data transfers. Clerk development accounts remain test accounts.
 Set `ALLOW_SEARCH_INDEXING=true` only on that public production deployment, with
 `NEXT_PUBLIC_APP_URL` as its public origin; both are read at build time.
 `ALLOW_SEARCH_INDEXING` is also read at run time, because it turns on
-[visit counting](#reading-visits-sign-ups-and-first-purchases).
+[visit counting](#reading-visits).
 That build also fails until `companyName`, `companyCvr`, `companyAddress` and
 `supportEmail` in `app.config.ts` replace the template's example company details,
 which the legal pages publish.
@@ -417,7 +417,7 @@ Provider references: [Convex on Vercel](https://docs.convex.dev/production/hosti
 [Clerk environments](https://clerk.com/docs/guides/development/managing-environments),
 [Polar sandbox](https://polar.sh/docs/integrate/sandbox).
 
-## Reading visits, sign-ups and first purchases
+## Reading visits
 
 The public production deployment counts visits to the pages in `PUBLIC_PATHS`
 ([`lib/seo.ts`](../lib/seo.ts)) by source. Tag each link you post with `ref`, such
@@ -427,12 +427,11 @@ one letter. `utm_source` works too. Untagged visits count under the referring si
 host, such as `news.ycombinator.com`. Never put a person's name in a tag.
 
 ```sh
-pnpm exec convex run --deployment <team>:<project>:<production deployment> acquisition/counts:report '{"from":"2027-01-11","to":"2027-01-17"}'
+pnpm exec convex run --deployment <team>:<project>:<production deployment> visits/counts:report '{"from":"2027-01-11","to":"2027-01-17"}'
 ```
 
-Both days are optional, inclusive and in UTC. `direct` had no tag or referrer, `other`
-had an unusable one or came after the day's 100th source, and `unknown` is a sign-up or
-purchase whose source was lost. [Visitor sources](internals/visitor-sources.md) explains
+Both days are optional, inclusive and in UTC. `direct` had no tag or referrer, and
+`other` had an unusable one or came after the day's 100th source. [Visitor sources](internals/visitor-sources.md) explains
 what counts as a visit.
 
 ## The CI runner

@@ -16,7 +16,7 @@ It ships no AI feature and no model provider SDK. You add those for your product
 - Notes, a small reference feature that shows how a feature with user data is built. The [add-feature skill](.agents/skills/add-feature/SKILL.md) lists the patterns and the steps to remove Notes.
 - Privacy policy, terms, and cookie policy pages, written as Markdown in [`content/legal`](content/legal) and filled in from `app.config.ts`. They are written for a Danish company that sells to consumers. Have a lawyer review them before you take real users. See [legal documents](docs/internals/legal-documents.md).
 - A [cookie consent](docs/internals/consent.md) banner and preferences dialog. Optional services load only after the visitor agrees.
-- [Counts of visits, sign-ups and first purchases by source](docs/deployment.md#reading-visits-sign-ups-and-first-purchases), made on the server without cookies or an analytics script.
+- [Counts of visits by source](docs/deployment.md#reading-visits), made on the server without cookies or an analytics script.
 - [Feature flags](docs/internals/feature-flags.md) stored in Convex, each with a default, an override for everyone, and a per-user allowlist.
 - An [installable app](docs/internals/installable-app.md). Chrome on Android can install it, and a service worker shows an offline page when the device has no connection.
 - [Structured logging](docs/internals/logging.md). Every Convex function emits one JSON event, and the events hold no personal data.

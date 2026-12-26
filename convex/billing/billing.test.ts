@@ -1181,30 +1181,3 @@ test.each([
   await t.action(internal.billing.polar.reconcileCustomer, { customerId });
   expect(provider.customers.get).toHaveBeenCalledWith(customerId);
 });
-
-function acquisition(t: ReturnType<typeof setup>) {
-  return t.query(internal.acquisition.counts.report, {});
-}
-
-test("a customer's first charged order counts once for the source they signed up from", async () => {
-  const t = setup(); const userId = await provision(t);
-  await t.run(ctx => ctx.db.patch("users", userId, { signUpSource: "reddit-launch" }));
-  await link(t); await reconcile(t);
-  const once = { total: { visits: 0, signUps: 0, purchases: 1 },
-    sources: [{ source: "reddit-launch", visits: 0, signUps: 0, purchases: 1 }] };
-  expect(await acquisition(t)).toEqual(once);
-  // A renewal, a repeated reconciliation and a refund change nothing.
-  orders = [{ ...order(), status: "refunded", refunded_amount: 1000, modified_at: new Date(Date.now() + 1000).toISOString() }, order("monthly", "order-b")];
-  await link(t); await reconcile(t);
-  expect(await acquisition(t)).toEqual(once);
-});
-
-test("a plan paid entirely with a discount counts as a purchase only when a later order charges", async () => {
-  const t = setup(); await provision(t);
-  orders = [{ ...order(), discount_amount: 1000, net_amount: 0 }];
-  await link(t); await reconcile(t);
-  expect((await acquisition(t)).total.purchases).toBe(0);
-  orders = [...orders, order("monthly", "order-b")];
-  await link(t); await reconcile(t);
-  expect((await acquisition(t)).sources).toEqual([{ source: "unknown", visits: 0, signUps: 0, purchases: 1 }]);
-});

@@ -1,6 +1,5 @@
 import { env } from "../_generated/server";
 import { v } from "convex/values";
-import { isSource } from "../acquisition/source";
 
 export const clerkProfile = v.object({
   clerkId: v.string(),
@@ -8,7 +7,6 @@ export const clerkProfile = v.object({
   firstName: v.optional(v.string()),
   lastName: v.optional(v.string()),
   updatedAt: v.number(),
-  signUpSource: v.optional(v.string()),
 });
 
 export class InvalidClerkPayload extends Error {}
@@ -39,13 +37,6 @@ function optionalName(value: unknown) {
   return requiredString(value);
 }
 
-// The sign-up form sends the source as unsafe metadata, which the browser controls, so
-// anything but a well-formed source is dropped rather than failing the profile.
-function signUpSource(metadata: unknown) {
-  const source = metadata && typeof metadata === "object" && "signUpSource" in metadata ? metadata.signUpSource : undefined;
-  return typeof source === "string" && isSource(source) ? source : undefined;
-}
-
 // Both Backend API snapshots and signed webhook profiles use this validation.
 export function parseClerkProfile(value: unknown) {
   const data = object(value);
@@ -62,7 +53,6 @@ export function parseClerkProfile(value: unknown) {
     firstName: optionalName(data.first_name),
     lastName: optionalName(data.last_name),
     updatedAt: timestamp(data.updated_at),
-    signUpSource: signUpSource(data.unsafe_metadata),
   };
 }
 
